@@ -1,6 +1,6 @@
 """The policy pointer and switch are read under lock for every execution decision."""
 
-from datetime import timedelta
+from datetime import UTC, timedelta
 from decimal import Decimal
 from typing import Literal
 
@@ -54,7 +54,14 @@ class WireGrant(Grant):
 
 def policy_hash(p):
     return digest(
-        [p.name, p.scope, p.synthetic, p.version, p.effective_at.isoformat(), p.rules]
+        [
+            p.name,
+            p.scope,
+            p.synthetic,
+            p.version,
+            p.effective_at.astimezone(UTC).isoformat(),
+            p.rules,
+        ]
     )
 
 
@@ -163,7 +170,7 @@ def fingerprint(p):
             p.proposer,
             p.reason,
             p.evidence,
-            p.expires_at.isoformat(),
+            p.expires_at.astimezone(UTC).isoformat(),
         ]
     )
 

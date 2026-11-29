@@ -3,7 +3,7 @@
 import re
 import secrets
 from dataclasses import dataclass, field
-from datetime import UTC
+from datetime import UTC, date
 from decimal import Decimal
 from uuid import UUID
 
@@ -186,7 +186,7 @@ def certify_bound(user, scope, certificate, expires_at):
     return proof
 
 
-def pricing(now):
+def pricing(on_date):
     try:
         table = PriceTable.model_validate(settings.RAOS_PRICING)
     except (ValidationError, ValueError):
@@ -194,8 +194,8 @@ def pricing(now):
     if not (
         table.verified_at
         and table.review_until
-        and table.effective_from <= now.date()
-        and table.verified_at <= now.date() <= table.review_until
+        and table.effective_from <= on_date
+        and table.verified_at <= on_date <= table.review_until
         and table.usd_per_tokens == MILLION
         and table.short_context
         and 0 < table.short_context <= 16384
@@ -304,6 +304,13 @@ def gates(binding, identity, body):
         spec = CURRENT[identity.role]
     policy.running()
     current = policy.active(task.scope, binding.synthetic)
+    objective = None
+    if not binding.synthetic:
+        objective = (
+            BusinessObjective.objects.select_for_update()
+            .filter(key="original-target")
+            .first()
+        )
     account = (
         BudgetAccount.objects.select_for_update()
         .filter(
@@ -317,8 +324,10 @@ def gates(binding, identity, body):
     )
     if not account or not current:
         raise Denied("missing_authority")
-    if not binding.synthetic and account.capital > owner_balance(
-        account.objective, now
+    if not binding.synthetic and (
+        not objective
+        or account.objective_id != objective.pk
+        or account.capital > owner_balance(objective, now)
     ):
         raise Denied("missing_authority")
     model, out = validate_wire(body, spec, identity.tier)
@@ -338,7 +347,8 @@ def gates(binding, identity, body):
     if not grant:
         raise Denied("approval_denied")
     policy.approved(grant, current)
-    table = pricing(now)
+    # The recorded synthetic tariff has a fixed as-of date. Real authorization uses the current UTC day.
+    table = pricing(date(2026, 11, 29) if binding.synthetic else now.date())
     rates = table.models.get(model)
     if (
         not rates
@@ -415,6 +425,8 @@ def available(task, account, grant, current, identity, amount, *, exclude=None):
         ),
     ]
     if not account.synthetic:
+        if rows.exclude(task=task).exclude(state="released").exists():
+            raise Denied("one_time_smoke")
         checks.append((rows, Decimal("0.25"), None))
     for key, value, limits in (
         ("role", identity.role, account.role_caps),

@@ -1,7 +1,7 @@
-import asyncio
 import time
 from datetime import timedelta
 
+from asgiref.sync import async_to_sync
 from billiard.exceptions import SoftTimeLimitExceeded
 from django.utils import timezone
 
@@ -57,17 +57,16 @@ def execute(task_id):
                 ),
                 fixture=None if real else respond,
             )
-        records = asyncio.run(
-            Runtime(definitions, provider).execute(
-                role,
-                task.payload,
-                task_id=task.id,
-                attempt=task.attempts,
-                correlation_id=task.correlation_id,
-                scope=task.scope,
-                deadline=time.monotonic() + (end - timezone.now()).total_seconds(),
-                root_id=root_id,
-            )
+        # Return thread-sensitive ORM work to this synchronous worker connection.
+        records = async_to_sync(Runtime(definitions, provider).execute)(
+            role,
+            task.payload,
+            task_id=task.id,
+            attempt=task.attempts,
+            correlation_id=task.correlation_id,
+            scope=task.scope,
+            deadline=time.monotonic() + (end - timezone.now()).total_seconds(),
+            root_id=root_id,
         )
         finish(task.id, task.lease_token, records=records)
     except SoftTimeLimitExceeded:
