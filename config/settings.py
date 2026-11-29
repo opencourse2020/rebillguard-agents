@@ -15,10 +15,12 @@ def enforce_mode():
         "RAOS_EXTERNAL_ACTIONS": "disabled",
     }
     if (
-        os.getenv("RAOS_MODE") == "live_authorized"
+        os.getenv("RAOS_MODE") in {"live_authorized", "standing_authorized"}
         and os.getenv("RAOS_PROVIDER") == "openai_controlled"
     ):
-        expected.update(RAOS_MODE="live_authorized", RAOS_PROVIDER="openai_controlled")
+        expected.update(
+            RAOS_MODE=os.environ["RAOS_MODE"], RAOS_PROVIDER="openai_controlled"
+        )
     for name, value in expected.items():
         if os.getenv(name, value) != value:
             raise ImproperlyConfigured(f"Unsafe offline setting: {name}")
@@ -27,6 +29,10 @@ def enforce_mode():
 enforce_mode()
 RAOS_LIVE = (
     os.getenv("RAOS_MODE") == "live_authorized"
+    and os.getenv("RAOS_PROVIDER") == "openai_controlled"
+)
+RAOS_STANDING_LIVE = (
+    os.getenv("RAOS_MODE") == "standing_authorized"
     and os.getenv("RAOS_PROVIDER") == "openai_controlled"
 )
 MODEL_ALIASES = {

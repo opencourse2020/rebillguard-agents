@@ -14,7 +14,7 @@ from apps.memory import services as memory
 
 from .limits import ExecutionContext, Fault, bounded_json
 from .registry import Schema
-from .roles import EXECUTIVE, PROSPECT, QUALITY, SCOPE
+from .roles import EXECUTIVE, PROSPECT, QUALITY, SCOPE, STANDING_REVIEW, STANDING_SCOPE
 
 
 class ProspectRef(Schema):
@@ -88,7 +88,7 @@ TOOLS = {
             "Calculate the fixed LTL fixture score.",
             ProspectRef,
             Score,
-            frozenset({PROSPECT, EXECUTIVE}),
+            frozenset({PROSPECT, EXECUTIVE, STANDING_REVIEW}),
             qualification_score,
         ),
         Tool(
@@ -155,7 +155,8 @@ async def invoke(name: str, arguments, ctx: ExecutionContext):
         not spec
         or name not in ctx.tools
         or ctx.path[-1] not in spec.roles
-        or ctx.scope != spec.scope
+        or ctx.scope
+        != (STANDING_SCOPE if ctx.path[-1] == STANDING_REVIEW else spec.scope)
         or spec.effect not in {"local_read", "memory_read", "memory_proposal"}
     ):
         raise Fault("tool_denied")

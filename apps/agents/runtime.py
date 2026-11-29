@@ -10,7 +10,7 @@ from .accounting import Usage
 from .limits import Allowance, ExecutionContext, Fault
 from .providers import AgentExecutionRequest, AgentProvider, FakeProvider
 from .registry import Envelope
-from .roles import EXECUTIVE, PROSPECT, QUALITY, SCOPE, Plan, Role, evidence_for
+from .roles import EXECUTIVE, PROSPECT, QUALITY, Plan, Role, evidence_for, scope_for
 from .routing import Route, route
 
 
@@ -55,7 +55,7 @@ class Runtime:
         records.append(root)
         try:
             if (
-                scope != SCOPE
+                scope != scope_for(role)
                 or self.definitions.get(role.key) != role
                 or not role.enabled
             ):

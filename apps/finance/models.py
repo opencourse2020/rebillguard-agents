@@ -63,7 +63,12 @@ class ProviderRequest(Entity):
     parent_invocation = models.UUIDField(null=True)
     sequence = models.PositiveIntegerField()
     correlation_id = models.UUIDField(db_index=True)
-    proposal = models.ForeignKey("governance.ActionProposal", on_delete=models.PROTECT)
+    proposal = models.ForeignKey(
+        "governance.ActionProposal", null=True, on_delete=models.PROTECT
+    )
+    standing_decision = models.OneToOneField(
+        "StandingDecision", null=True, on_delete=models.PROTECT
+    )
     role = models.CharField(max_length=48)
     tier = models.CharField(max_length=16)
     model = models.CharField(max_length=80)
@@ -99,6 +104,11 @@ class ProviderRequest(Entity):
             models.CheckConstraint(
                 condition=Q(reserved__gt=0) & (Q(cost__isnull=True) | Q(cost__gte=0)),
                 name="valid_commitment",
+            ),
+            models.CheckConstraint(
+                condition=Q(proposal__isnull=False, standing_decision__isnull=True)
+                | Q(proposal__isnull=True, standing_decision__isnull=False),
+                name="one_inference_authority",
             ),
         ]
         indexes = [models.Index(fields=["account", "state", "settled_at"])]
@@ -137,3 +147,105 @@ class InputBound(Entity):
         permissions = [
             ("certify_input", "Independently verify full provider token bounds")
         ]
+
+
+class StandingMandate(Entity):
+    account = models.ForeignKey(
+        BudgetAccount, on_delete=models.PROTECT, related_name="mandates"
+    )
+    policy = models.ForeignKey("governance.PolicyVersion", on_delete=models.PROTECT)
+    version = models.PositiveIntegerField()
+    supersedes = models.OneToOneField("self", null=True, on_delete=models.PROTECT)
+    owner = models.CharField(max_length=64)
+    approved_at = models.DateTimeField()
+    effective_at = models.DateTimeField()
+    expires_at = models.DateTimeField()
+    terms = models.JSONField()
+    content_digest = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["account", "version"], name="standing_account_version"
+            ),
+            models.CheckConstraint(
+                condition=Q(expires_at__gt=models.F("effective_at")),
+                name="standing_validity_period",
+            ),
+        ]
+        permissions = [
+            ("manage_mandate", "Activate, replace or revoke a standing mandate")
+        ]
+
+
+class MandateClosure(Entity):
+    mandate = models.OneToOneField(
+        StandingMandate, on_delete=models.PROTECT, related_name="closure"
+    )
+    reason = models.CharField(
+        max_length=16, choices=[("revoked", "Revoked"), ("superseded", "Superseded")]
+    )
+    actor = models.CharField(max_length=64)
+
+
+class MandateTask(Entity):
+    task = models.OneToOneField(
+        "orchestration.AgentTask",
+        on_delete=models.PROTECT,
+        related_name="standing_assignment",
+    )
+    mandate = models.ForeignKey(StandingMandate, on_delete=models.PROTECT)
+
+
+class CountAttempt(Entity):
+    """Committed before a count transport can see the request, even when its response is lost."""
+
+    mandate = models.ForeignKey(StandingMandate, on_delete=models.PROTECT)
+    task = models.ForeignKey("orchestration.AgentTask", on_delete=models.PROTECT)
+    root = models.ForeignKey("orchestration.AgentRun", on_delete=models.PROTECT)
+    attempt = models.PositiveIntegerField()
+    invocation = models.UUIDField()
+    sequence = models.PositiveIntegerField()
+    role = models.CharField(max_length=48)
+    role_version = models.PositiveIntegerField()
+    classification = models.CharField(max_length=32)
+    model = models.CharField(max_length=80)
+    wire_digest = models.CharField(max_length=64)
+    projection_digest = models.CharField(max_length=64)
+    method = models.CharField(max_length=64)
+    pricing_version = models.CharField(max_length=64)
+    fee_version = models.CharField(max_length=64)
+    receipt_hash = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["task", "attempt", "invocation", "sequence"],
+                name="one_count_per_wire",
+            )
+        ]
+        indexes = [models.Index(fields=["mandate", "created_at"])]
+
+
+class TokenCountEvidence(Entity):
+    count = models.OneToOneField(CountAttempt, on_delete=models.PROTECT)
+    input_tokens = models.PositiveIntegerField()
+    margin = models.PositiveIntegerField()
+    provider_reference = models.CharField(max_length=128, blank=True)
+    expires_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(input_tokens__gt=0, margin__gt=0),
+                name="positive_count_evidence",
+            )
+        ]
+
+
+class StandingDecision(Entity):
+    mandate = models.ForeignKey(StandingMandate, on_delete=models.PROTECT)
+    evidence = models.OneToOneField(TokenCountEvidence, on_delete=models.PROTECT)
+    wire_digest = models.CharField(max_length=64)
+    mandate_digest = models.CharField(max_length=64)
+    maximum = money()

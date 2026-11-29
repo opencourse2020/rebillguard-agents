@@ -12,9 +12,9 @@ from apps.agents.accounting import estimate
 from apps.agents.limits import CODES, Fault, bounded_json
 from apps.agents.roles import (
     REGISTERED,
-    SCOPE,
     evidence_for,
     resolve,
+    scope_for,
     supported_references,
 )
 from apps.core.models import AuditEvent
@@ -58,7 +58,7 @@ def enqueue(agent, key, payload):
         json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
     task, created = AgentTask.objects.get_or_create(
-        scope=SCOPE,
+        scope=scope_for(role),
         task_type=role.key,
         key=key,
         defaults={"digest": digest, "agent": agent, "payload": data},
@@ -85,7 +85,7 @@ def claim(task_id):
         role = resolve(task.agent)
         if (
             task.task_type != role.key
-            or task.scope != SCOPE
+            or task.scope != scope_for(role)
             or task.attempts >= role.limits.max_attempts
         ):
             raise Fault("definition_denied")
