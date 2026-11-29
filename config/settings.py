@@ -1,7 +1,9 @@
 """Local synthetic development settings."""
 
+import json
 import os
 import secrets
+from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -14,7 +16,7 @@ def enforce_mode():
     }
     for name, value in expected.items():
         if os.getenv(name, value) != value:
-            raise ImproperlyConfigured(f"Unsafe P1 setting: {name}")
+            raise ImproperlyConfigured(f"Unsafe offline setting: {name}")
 
 
 enforce_mode()
@@ -27,6 +29,29 @@ MODEL_ALIASES = {
         "escalation": "gpt-6.2-astra",
     }.items()
 }
+MODEL_EFFORTS = {
+    "fake": None,
+    **{
+        alias: os.getenv(f"RAOS_EFFORT_{alias.upper()}", effort)
+        for alias, effort in {
+            "routine": "low",
+            "default": "medium",
+            "escalation": "high",
+        }.items()
+    },
+}
+RAOS_PRICING = json.loads(Path(__file__).with_name("pricing.json").read_text())
+# Keep provider traces and diagnostic payloads out of application logs, including on errors.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"discard": {"class": "logging.NullHandler"}},
+    "loggers": {
+        name: {"handlers": ["discard"], "propagate": False}
+        for name in ("openai", "openai.agents", "httpx2", "httpcore2")
+    },
+}
+
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or secrets.token_urlsafe(48)
 DEBUG = False
 ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
