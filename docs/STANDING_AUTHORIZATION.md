@@ -23,12 +23,12 @@ Activation requires an active policy permitting both `provider.responses` and `p
 | Routine and standard / advanced task | USD 0.10 / 0.50 |
 | Models and reasoning | Luna low, Sol medium. Premium requires a separate approval and is excluded from this standing registry. |
 | Input including safety margin / output | 8,192 / 512 tokens |
-| Counts and inferences | Up to 8 count attempts per logical task, including retries. Up to 60 counts per account in a rolling minute. |
+| Counts and inferences | Up to 8 inference requests and 8 count attempts per logical task across retries. Up to 60 count attempts per account in a rolling minute. |
 | Data | Synthetic or approved public business information in the example terms. The registered workflow only produces synthetic data. |
 | Destinations | Exact HTTPS Responses and input-count endpoints |
 | Business actions | Denied |
 
-`pilot_terms()` returns configuration. No migration creates a policy, mandate, budget or real certificate. The synthetic demonstration lowers the per-task count limit to two.
+`pilot_terms()` returns configuration. No migration creates a policy, mandate, budget or real certificate. The synthetic demonstration lowers the per-task limit to two. From a running offline Compose stack, `python3 tests/p31_smoke.py` waits for the worker, exercises the limit and verifies the ledger. For step-by-step inspection, use a fresh key with `docker compose exec app python manage.py demo_p31 start --key example`, then repeat `status --key example` under the same management command until both tasks show `succeeded`. Run `exercise --key example` to reproduce the denial and worker-loss scenarios. The separate PostgreSQL process-death test uses an actual SIGKILL.
 
 ## Dispatch and revocation
 
