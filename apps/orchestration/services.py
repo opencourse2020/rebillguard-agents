@@ -9,7 +9,7 @@ from django.utils import timezone
 from pydantic import ValidationError
 
 from apps.agents.accounting import estimate
-from apps.agents.limits import Fault, bounded_json
+from apps.agents.limits import CODES, Fault, bounded_json
 from apps.agents.roles import REGISTERED, SCOPE, evidence_for, resolve
 from apps.core.models import AuditEvent
 from apps.governance.policy import decision
@@ -18,37 +18,6 @@ from .models import AgentRun, AgentTask, OutboxEvent, State
 
 MAX_ATTEMPTS = 3
 LEASE = timedelta(seconds=60)
-# Only these internal diagnostic labels are suitable for durable audit.
-CODES = frozenset(
-    {
-        "transient",
-        "invalid_output",
-        "handler_failure",
-        "invalid_input",
-        "timeout",
-        "definition_denied",
-        "routing_denied",
-        "invalid_reasoning",
-        "unsupported_capability",
-        "escalation_denied",
-        "turn_limit",
-        "tool_limit",
-        "child_limit",
-        "depth_limit",
-        "input_limit",
-        "output_limit",
-        "tool_denied",
-        "evidence_denied",
-        "invalid_tool_data",
-        "delegation_cycle",
-        "delegation_denied",
-        "refusal",
-        "policy_blocked",
-        "provider_failure",
-        "unexpected_model",
-        "unsafe_configuration",
-    }
-)
 
 
 class PayloadConflict(ValueError):

@@ -10,7 +10,7 @@ from .accounting import Usage
 from .limits import Allowance, ExecutionContext, Fault
 from .providers import AgentExecutionRequest, AgentProvider, FakeProvider
 from .registry import Envelope
-from .roles import SCOPE, Plan, Role, evidence_for
+from .roles import EXECUTIVE, PROSPECT, QUALITY, SCOPE, Plan, Role, evidence_for
 from .routing import Route, route
 
 
@@ -112,6 +112,8 @@ class Runtime:
             record.route = route(
                 role, getattr(data, "complexity", "routine"), limits=ctx.limits
             )
+            child_refs = set()
+            missing_evidence = False
             if role.delegates:
                 plan = await self._call(record, Plan, data, ctx, {})
                 if tuple(plan.children) != role.delegates:
@@ -128,8 +130,18 @@ class Runtime:
                         child_record, child_data, child_ctx, dict(findings), records
                     )
                     findings[key] = child_record.output.result.model_dump(mode="json")
+                    child_refs.update(child_record.output.evidence_refs)
+                    missing_evidence |= child_record.status == "needs_evidence"
             output = await self._call(record, role.output_schema, data, ctx, findings)
             ctx.seconds_left()
+            if role.key == EXECUTIVE:
+                expected = {**findings[PROSPECT], **findings[QUALITY]}
+                if (
+                    output.result.model_dump() != expected
+                    or not set(output.evidence_refs) <= child_refs
+                    or (missing_evidence and output.status == "ok")
+                ):
+                    raise Fault("invalid_output")
             record.output = output
         except Fault as exc:
             record.status = record.error_code = exc.code

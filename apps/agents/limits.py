@@ -7,13 +7,45 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+# Only these internal diagnostic labels are suitable for durable audit.
+CODES = frozenset(
+    {
+        "transient",
+        "invalid_output",
+        "handler_failure",
+        "invalid_input",
+        "timeout",
+        "definition_denied",
+        "routing_denied",
+        "invalid_reasoning",
+        "unsupported_capability",
+        "escalation_denied",
+        "turn_limit",
+        "tool_limit",
+        "child_limit",
+        "depth_limit",
+        "input_limit",
+        "output_limit",
+        "tool_denied",
+        "evidence_denied",
+        "invalid_tool_data",
+        "delegation_cycle",
+        "delegation_denied",
+        "refusal",
+        "policy_blocked",
+        "provider_failure",
+        "unexpected_model",
+        "unsafe_configuration",
+    }
+)
+
 
 class Fault(Exception):
     """Only application-defined codes may cross the persistence boundary."""
 
     def __init__(self, code: str):
-        super().__init__(code)
-        self.code = code
+        self.code = code if code in CODES else "handler_failure"
+        super().__init__(self.code)
 
 
 class Limits(BaseModel):

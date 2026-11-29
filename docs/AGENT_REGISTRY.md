@@ -1,5 +1,12 @@
-# Agent registry
+# Synthetic agent registry
 
-Explicit demo seed installs role `demo_prospect_review`, prompt `p1-v1`, alias `fake`, an empty tool list and an attempt limit of three. Claim checks the enabled role, version and alias. The handler uses apps/agents/registry.py and records actual provider, configured fake model label, prompt version, times and zero token usage for each attempt.
+| Role | Definition / prompt version | Structured input and output | Default route | Grants |
+|---|---|---|---|---|
+| `demo_prospect_review` | 1 / `p1-v1` | P1 fixture → classification envelope | fake | Empty |
+| `demo_prospect_review` | 2 / `p2-v1` | Fixture and complexity → classification and 0–100 score | routine | Prospect evidence, qualification score |
+| `demo_quality_review` | 1 / `p2-v1` | Fixture and validated prospect finding → independent verdict | default | Quality fixture |
+| `demo_executive` | 1 / `p2-v1` | Fixture and complexity → delegation plan, then consolidated finding | default | The three local tools and both child roles |
 
-Only Example Freight Test Co. and two enumerated synthetic evidence fixtures validate. The typed envelope binds a task UUID to a classification, evidence references, uncertainties and typed proposals. Extra fields fail validation. Routine, default and escalation aliases in .env.example reserve names for later evaluation. P1 has one adapter.
+P1 seed creates the legacy prospect definition. Seed or enqueue with `--role executive` creates the three P2 definitions. Each registration fixes its input and output schemas, enabled status, allowed routes, grants and limits in Python. The worker resolves the stored role and prompt version and checks the stored configuration before use. An existing disabled or inconsistent record prevents execution. The seed command preserves existing records.
+
+Instructions live in the versioned prompt registry. Each run records the role and definition version, prompt ID, version and SHA-256 of the exact UTF-8 instructions. Change the prompt version when editing instructions. Old P1 results preserve their original metadata. These agents accept a fixed synthetic company, LTL fixture or missing evidence, explicit complexity and demonstration flags. [Runtime](AGENT_RUNTIME.md)

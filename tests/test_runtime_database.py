@@ -163,3 +163,67 @@ class MigrationTests(TransactionTestCase):
         self.assertEqual(
             AgentTask.objects.get(pk=queued.pk).runs.get().outcome, "succeeded"
         )
+
+
+class SDKAccountingTests(TransactionTestCase):
+    def test_delegated_costs_persist_once_per_call(self):
+        from decimal import Decimal
+        from types import SimpleNamespace
+
+        from apps.agents.openai_provider import OpenAIProvider
+        from tests.test_openai_provider import output, response, text_item
+
+        task = claim(
+            enqueue(seed_executive(), "mock-SDK", {"complexity": "routine"}).pk
+        )
+        prospect = output(SimpleNamespace(task_id=task.id))
+        quality = {
+            **prospect,
+            "result": {"verdict": "verified"},
+            "evidence_refs": ["fixture:qa"],
+        }
+        summary = {**prospect, "result": {**prospect["result"], **quality["result"]}}
+        answers = iter([{"children": list(EXEC.delegates)}, prospect, quality, summary])
+        requested_models = []
+
+        async def respond(body):
+            self.assertFalse(connection.in_atomic_block)
+            requested_models.append(body["model"])
+            status, raw = response(
+                [text_item(next(answers))],
+                {
+                    "input_tokens": 10,
+                    "output_tokens": 6,
+                    "total_tokens": 16,
+                    "input_tokens_details": {"cached_tokens": 0},
+                    "output_tokens_details": {"reasoning_tokens": 2},
+                },
+            )
+            raw["model"] = body["model"]
+            return status, raw
+
+        records = asyncio.run(
+            Runtime(CURRENT, OpenAIProvider(respond)).execute(
+                EXEC,
+                task.payload,
+                task_id=task.id,
+                attempt=task.attempts,
+                scope=task.scope,
+                correlation_id=task.correlation_id,
+                deadline=time.monotonic() + 20,
+                root_id=task.runs.get().id,
+            )
+        )
+        self.assertEqual(records[0].status, "ok")
+        self.assertTrue(finish(task.pk, task.lease_token, records=records))
+        self.assertEqual(
+            requested_models,
+            ["gpt-6.2-sol", "gpt-6-luna", "gpt-6.2-sol", "gpt-6.2-sol"],
+        )
+        self.assertEqual(sum(r.usage["requests"] for r in task.runs.all()), 4)
+        self.assertEqual(
+            sum(r.estimated_cost_usd for r in task.runs.all()), Decimal("0.000244")
+        )
+        self.assertEqual(
+            set(task.runs.values_list("cost_state", flat=True)), {"estimated"}
+        )
