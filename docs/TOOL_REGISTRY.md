@@ -17,3 +17,18 @@ Each P2 fixture tool requires scope `synthetic-demo`, has effect class `local_re
 | `propose_memory_record` | Subject, category, kind, content and evidence IDs/digests | Acknowledgement of staging for fenced finalization |
 
 The five tools obtain scope from the trusted executive context. Input length, result count and serialized result size are bounded. Only human operators can verify a claim, review a proposal, authorize money, activate policy or operate the switch. An email proposal produces a denied proposal and audit entry. The watchdog publishes a task UUID through the internal broker. [Memory design](MEMORY_DESIGN.md)
+## P4.1 commercial tools
+
+The worker checks the registered role version and allowlist, the current scoped task and attempt, and typed inputs and outputs. Each phase inherits a six-tool limit. Results are capped at 4 KiB and evidence lists at eight items.
+
+| Tool | Scope and result |
+|---|---|
+| `search_imported_candidates` | Approved batch objective, market and bounded candidate statistics |
+| `retrieve_commercial_memory` | Scoped, bounded notes from the P3 memory service |
+| `get_prospect`, `get_prospect_evidence` | Current job's prospect and minimized claim evidence |
+| `find_duplicate_candidates`, `check_suppression` | Conflict and suppression checks for the current prospect |
+| `request_company_research` | Advisory admission for a company on the batch's approved seed or fixture list |
+| `propose_business_claim`, `propose_contact` | Validate an observation or exact published address against evidence linked to the job |
+| `calculate_qualification_score` | Deterministic components, priority and blockers |
+
+The typed qualification response carries the model's assessment. Trusted finalization requires the exact score. The independent verification job recomputes the gates. [Qualification policy](PROSPECT_QUALIFICATION.md)

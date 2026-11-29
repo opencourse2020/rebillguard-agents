@@ -7,6 +7,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -44,9 +45,21 @@ class CountTariff:
     usd_per_count: Decimal
     verified_on: date
     review_until: date
+    source: str = ""
+    applicability: tuple[str, ...] = ()
 
 
-# This is release-reviewed billing evidence, independent of any mandate or model output.
+COUNT_ENDPOINT_TERMS = ("responses_input_tokens", "standard_text", "no_inference_quota")
+REVIEWED_COUNT_TARIFF = CountTariff(
+    "openai-count-free-2026-11-29-v1",
+    Decimal(0),
+    date(2026, 11, 29),
+    date(2026, 12, 29),
+    "https://help.openai.com/en/articles/4936856-understanding-and-counting-tokens",
+    COUNT_ENDPOINT_TERMS,
+)
+
+# An explicit deployment selector is required. Test doubles can exercise the inactive path.
 LIVE_COUNT_TARIFF: CountTariff | None = None
 MOCK_COUNT_TARIFF = CountTariff(
     "simulation-free-v1", Decimal(0), date(2026, 11, 29), date.max
@@ -55,6 +68,14 @@ MOCK_COUNT_TARIFF = CountTariff(
 
 def tariff(synthetic):
     t = MOCK_COUNT_TARIFF if synthetic else LIVE_COUNT_TARIFF
+    if (
+        not synthetic
+        and not t
+        and settings.RAOS_COUNT_TARIFF_REVISION == REVIEWED_COUNT_TARIFF.version
+    ):
+        t = REVIEWED_COUNT_TARIFF
+        if t.applicability != COUNT_ENDPOINT_TERMS or not t.source:
+            raise Denied("count_fee_unverified")
     today = timezone.now().date() if not synthetic else date(2026, 11, 29)
     if not t or not t.verified_on <= today <= t.review_until or t.usd_per_count != 0:
         raise Denied("count_fee_unverified")

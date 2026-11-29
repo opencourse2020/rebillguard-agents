@@ -18,6 +18,7 @@ from apps.agents.eligibility import eligible
 from apps.agents.roles import GOVERNED, REGISTERED, Role
 from apps.core.controls import Denied, digest, event, operator
 from apps.core.models import BusinessObjective
+from apps.crm.models import Scope
 from apps.governance import services as policy
 from apps.governance.models import ActionProposal, PolicyVersion
 from apps.orchestration.models import AgentRun, AgentTask, State
@@ -359,6 +360,14 @@ def lock_context(binding, identity, body):
     ).first()
     spec = REGISTERED.get((task.task_type, task.agent.prompt_version))
     workflow = eligible(task) if binding.standing else None
+    if (
+        workflow
+        and workflow.scope == Scope.PUBLIC
+        and (binding.synthetic or not settings.RAOS_COMMERCIAL_LIVE)
+    ):
+        raise Denied("commercial_dispatch_disabled")
+    if workflow and workflow.scope == Scope.SYNTHETIC and not binding.synthetic:
+        raise Denied("commercial_scope_denied")
     expected = workflow.root if workflow else GOVERNED
     if not root or spec != expected or identity.sequence < 1:
         raise Denied("invalid_binding")

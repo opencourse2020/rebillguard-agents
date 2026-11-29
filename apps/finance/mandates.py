@@ -13,6 +13,7 @@ from apps.agents.registry import Schema
 from apps.agents.roles import STANDING
 from apps.core.controls import Denied, digest, event, operator
 from apps.core.models import BusinessObjective
+from apps.crm.models import Scope
 from apps.governance import services as policy
 from apps.orchestration.services import enqueue
 
@@ -151,7 +152,11 @@ def activate(
         for w in STANDING_WORKFLOWS.values()
         if w.scope == policy_version.scope
     }
-    if set(data.workflows) - workflows.keys():
+    if set(data.workflows) - workflows.keys() or any(
+        (workflows[name].classification == "synthetic") != account.synthetic
+        for name in data.workflows
+        if current and current.scope in Scope.values
+    ):
         raise Denied("workflow_denied")
     versions = {}
     for name in data.workflows:
@@ -230,7 +235,7 @@ def revoke(user, mandate):
 @transaction.atomic
 def assign(mandate, definition, key, payload):
     task = enqueue(definition, key, payload)
-    eligible(task)
+    eligible(task, assigned=False)
     if mandate.policy.scope != task.scope:
         raise Denied("scope_denied")
     assignment, _ = MandateTask.objects.get_or_create(

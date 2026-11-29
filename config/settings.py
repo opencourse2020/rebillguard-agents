@@ -58,6 +58,9 @@ MODEL_EFFORTS = {
 RAOS_RECOVERY_GRACE = max(2, min(3600, int(os.getenv("RAOS_RECOVERY_GRACE", "20"))))
 RAOS_RECOVERY_GENERATIONS = 3
 RAOS_FINANCIAL_GRACE = max(60, min(3600, int(os.getenv("RAOS_FINANCIAL_GRACE", "90"))))
+RAOS_RESEARCH_LIVE = False
+RAOS_COMMERCIAL_LIVE = False
+RAOS_COUNT_TARIFF_REVISION = os.getenv("RAOS_COUNT_TARIFF_REVISION", "")
 RAOS_PRICING = json.loads(Path(__file__).with_name("pricing.json").read_text())
 # Keep provider traces and diagnostic payloads out of application logs, including on errors.
 LOGGING = {
@@ -86,6 +89,7 @@ INSTALLED_APPS = [
     "apps.memory",
     "apps.governance",
     "apps.finance",
+    "apps.crm",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",

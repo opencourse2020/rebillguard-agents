@@ -11,12 +11,14 @@ from pydantic import ValidationError
 from apps.agents.accounting import estimate
 from apps.agents.limits import CODES, Fault, bounded_json
 from apps.agents.roles import (
+    COMMERCIAL_SCOPES,
     REGISTERED,
     evidence_for,
     resolve,
     scope_for,
     supported_references,
 )
+from apps.core.controls import Denied
 from apps.core.models import AuditEvent
 from apps.governance.policy import decision
 
@@ -271,6 +273,18 @@ def finish(task_id, token, *, output=None, error="", records=None):
         except (KeyError, ValidationError, Fault):
             close_attempt(task, "failed", "invalid_output")
             return False
+        if role.key in COMMERCIAL_SCOPES and envelope.status in {
+            "ok",
+            "needs_evidence",
+        }:
+            from apps.crm.workflow import commit_result
+
+            try:
+                with transaction.atomic():
+                    commit_result(task, role, envelope)
+            except Denied:
+                close_attempt(task, "blocked", "policy_blocked")
+                return False
         if not records:
             record_proposals(task, envelope)
         outcome = {

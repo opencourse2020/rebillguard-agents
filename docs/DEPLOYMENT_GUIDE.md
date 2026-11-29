@@ -2,17 +2,18 @@
 
 Follow the [README](../README.md) from the repository root. Build the migrate image once. The web, migration, watchdog and worker services share it. PostgreSQL and Redis must become healthy, and migrations must complete before workflow use. Seed only by an explicit demo command. Rebuild the image after changing source or the lock.
 
-Use Python 3.13, the checked-in requirements.txt lock and the image digests in compose.yaml and Dockerfile. To refresh the lock intentionally, run `uv pip compile --python python3.13 --generate-hashes requirements.in -o requirements.txt` and review the resulting diff. A managed HTTPS proxy can supply its trust bundle to BuildKit with `docker build --secret id=ca,src=/etc/ssl/certs/ca-certificates.crt -t raos-p31:local .` before starting Compose.
+Use Python 3.13, the checked-in requirements.txt lock and the image digests in compose.yaml and Dockerfile. To refresh the lock intentionally, run `uv pip compile --python python3.13 --generate-hashes requirements.in -o requirements.txt` and review the resulting diff. A managed HTTPS proxy can supply its trust bundle to BuildKit with `docker build --secret id=ca,src=/etc/ssl/certs/ca-certificates.crt -t raos-p41:local .` before starting Compose.
 
 The development web server and admin listen on host loopback port 8787. Use `docker compose exec app python manage.py createsuperuser` only for local inspection. Migrations and superuser creation are separate from demo data. PostgreSQL and Redis use private network names and named volumes. Running `docker compose down` keeps both volumes. The worker and watchdog use only the internal network. Migrations seed the global stop control. Creating the P3 demo explicitly initializes its isolated synthetic policy, budget and memory. General startup schedules no commercial work.
 
-Use `docker compose up -d --wait` and check database, broker, dispatcher and reconciler readiness. For an independent acceptance stack, set a unique `COMPOSE_PROJECT_NAME` and loopback `RAOS_LOCAL_PORT`. Run the four smoke scripts in order on its disposable volumes.
+Use `docker compose up -d --wait` and check database, broker, dispatcher and reconciler readiness. For an independent acceptance stack, set a unique `COMPOSE_PROJECT_NAME` and loopback `RAOS_LOCAL_PORT`. Run the five smoke scripts in order on its disposable volumes.
 
 ```sh
 python3 tests/compose_smoke.py
 python3 tests/runtime_smoke.py
 python3 tests/p3_smoke.py
 python3 tests/p31_smoke.py
+python3 tests/p41_smoke.py
 ```
 
-The final script creates a synthetic mandate and waits for two Celery tasks. Its result includes counts, decisions, settlements, denials and retained exposure. Check `real_counts` and `real_provider_requests` are both zero. Migrations `finance.0003` and `0004` retain existing P3 proposal links and establish append-only standing records. The default `.env.example` runs offline. Standing activation requires a separate owner review of funds, policy, counting terms and deployment. [Operations runbook](OPERATIONS_RUNBOOK.md) · [Standing authorization](STANDING_AUTHORIZATION.md)
+The P3.1 script creates a synthetic mandate and waits for two Celery tasks. Its result includes counts, decisions, settlements, denials and retained exposure. Check `real_counts` and `real_provider_requests` are both zero. Migrations `finance.0003` and `0004` retain existing P3 proposal links and establish append-only standing records. The P4.1 script exercises the full CRM batch, standing mock and watchdog lease recovery. The default `.env.example` runs offline. Standing activation requires a separate owner review of funds, policy, counting terms and deployment. [Operations runbook](OPERATIONS_RUNBOOK.md) · [Standing authorization](STANDING_AUTHORIZATION.md)

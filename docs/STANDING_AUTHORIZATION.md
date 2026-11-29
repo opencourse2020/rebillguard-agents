@@ -1,14 +1,18 @@
 # Standing authorization
 
-A standing mandate lets an owner approve a bounded category of inference once. PostgreSQL still makes a financial authorization decision for every underlying Responses POST. The sole eligible workflow in this release is `demo_standing_review`, version 1, in scope `synthetic-standing-demo`. Its typed input accepts the fixed synthetic LTL fixture. It can call the local qualification tool and return a classification. The registry determines data classification from the trusted workflow. Agent input cannot register a workflow or label customer data as public.
+A standing mandate lets an owner approve a bounded category of inference once. PostgreSQL still makes a financial authorization decision for every underlying Responses POST. The original P3.1 workflow is `demo_standing_review`, version 1, in scope `synthetic-standing-demo`. The original demonstration's typed input accepts the fixed synthetic LTL fixture. It can call the local qualification tool and return a classification. The registry determines data classification from the trusted workflow. Agent input cannot register a workflow or label customer data as public.
 
 | Mode | How the worker selects authority | Transport |
 |---|---|---|
 | A. Offline simulation | Default dry-run environment. A synthetic task assignment can exercise the complete standing path. | Deterministic fixtures and in-memory OpenAI transports |
 | B. Individual live smoke | P3 governed task, `RAOS_MODE=live_authorized`, exact approved body, separate manual certificate and single-use approval | Existing fixed Responses gateway, one smoke task, USD 0.25 aggregate |
-| C. Standing live inference | `RAOS_MODE=standing_authorized`, controlled provider, explicit assignment to a real mandate and all per-request checks | Fixed count and inference endpoints. The current release denies live counting because its billing terms are unverified. |
+| C. Standing live inference | `RAOS_MODE=standing_authorized`, controlled provider, explicit assignment to a real mandate and all per-request checks | Fixed count and inference endpoints. P4.1 records reviewed zero-fee terms. The default leaves live count admission disabled. |
 
 Both live modes require `RAOS_PROVIDER=openai_controlled` and `RAOS_EXTERNAL_ACTIONS=disabled`. A task stays pinned to its assigned mandate and account throughout retries. A synthetic assignment always selects the mocked transport. Choosing a live mode confers zero authority by itself.
+
+## Commercial workflow registration
+
+P4.1 registers four role versions for each of two scopes. The eligibility service checks the pinned role, scope, approved batch and matching research task. Synthetic commercial work uses a synthetic account and the in-memory Responses transport. Public commercial work has a separate classification and its governed dispatch remains disabled in this release. Confidential customer information has no eligible classification or role. [Agent registry](AGENT_REGISTRY.md)
 
 ## What the owner approves
 
@@ -24,7 +28,7 @@ Activation requires an active policy permitting both `provider.responses` and `p
 | Models and reasoning | Luna low, Sol medium. Premium requires a separate approval and is excluded from this standing registry. |
 | Input including safety margin / output | 8,192 / 512 tokens |
 | Counts and inferences | Up to 8 inference requests and 8 count attempts per logical task across retries. Up to 60 count attempts per account in a rolling minute. |
-| Data | Synthetic or approved public business information in the example terms. The registered workflow only produces synthetic data. |
+| Data | Synthetic or approved public business information in the example terms. The P3.1 workflow produces synthetic data. P4.1 registers separate public workflow definitions with live dispatch disabled. |
 | Destinations | Exact HTTPS Responses and input-count endpoints |
 | Business actions | Denied |
 
