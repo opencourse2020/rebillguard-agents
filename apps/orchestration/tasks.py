@@ -7,7 +7,14 @@ from django.utils import timezone
 
 from apps.agents.limits import Fault
 from apps.agents.models import AgentDefinition
-from apps.agents.roles import COMMERCIAL_SCOPES, CURRENT, GOVERNED, STANDING, resolve
+from apps.agents.roles import (
+    COMMERCIAL_SCOPES,
+    CURRENT,
+    GOVERNED,
+    MAIL_ROLES,
+    STANDING,
+    resolve,
+)
 from apps.agents.runtime import Runtime
 from config.celery import app
 
@@ -33,7 +40,11 @@ def execute(task_id):
             end = min(end, task.deadline)
         root_id = task.runs.get(attempt=task.attempts, parent__isnull=True).id
         provider = None
-        if role.key in COMMERCIAL_SCOPES:
+        if role.key in MAIL_ROLES:
+            from apps.communications.workflow import provider_for
+
+            provider = provider_for(task, root_id)
+        elif role.key in COMMERCIAL_SCOPES:
             from apps.crm.workflow import provider_for
 
             provider = provider_for(task, root_id)

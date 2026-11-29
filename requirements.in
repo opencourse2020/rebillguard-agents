@@ -8,3 +8,7 @@ ruff
 openai-agents>=0.26,<0.27
 openai>=3.60,<4
 httpx2>=2.16,<3
+
+# Gmail v1 static discovery and account-bound OAuth verification.
+google-api-python-client>=2,<3
+google-auth[requests]>=2,<3

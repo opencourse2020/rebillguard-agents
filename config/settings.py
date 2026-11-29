@@ -60,6 +60,12 @@ RAOS_RECOVERY_GENERATIONS = 3
 RAOS_FINANCIAL_GRACE = max(60, min(3600, int(os.getenv("RAOS_FINANCIAL_GRACE", "90"))))
 RAOS_RESEARCH_LIVE = False
 RAOS_COMMERCIAL_LIVE = False
+GMAIL_EXPECTED_MAILBOX = os.getenv(
+    "RAOS_GMAIL_EXPECTED_MAILBOX", "adam@rebillguard.com"
+)
+GMAIL_READ_ENABLED = os.getenv("RAOS_GMAIL_READ_ENABLED") == "owner-authorized"
+GMAIL_SEND_ENABLED = os.getenv("RAOS_GMAIL_SEND_ENABLED") == "owner-authorized"
+GMAIL_OAUTH_CLIENT_ID = os.getenv("RAOS_GMAIL_OAUTH_CLIENT_ID", "")
 RAOS_COUNT_TARIFF_REVISION = os.getenv("RAOS_COUNT_TARIFF_REVISION", "")
 RAOS_PRICING = json.loads(Path(__file__).with_name("pricing.json").read_text())
 # Keep provider traces and diagnostic payloads out of application logs, including on errors.
@@ -90,6 +96,7 @@ INSTALLED_APPS = [
     "apps.governance",
     "apps.finance",
     "apps.crm",
+    "apps.communications",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
