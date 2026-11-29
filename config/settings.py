@@ -1,0 +1,79 @@
+"""Local synthetic development settings."""
+
+import os
+import secrets
+
+from django.core.exceptions import ImproperlyConfigured
+
+
+def enforce_mode():
+    expected = {
+        "RAOS_PROVIDER": "fake",
+        "RAOS_MODE": "dry_run",
+        "RAOS_EXTERNAL_ACTIONS": "disabled",
+    }
+    for name, value in expected.items():
+        if os.getenv(name, value) != value:
+            raise ImproperlyConfigured(f"Unsafe P1 setting: {name}")
+
+
+enforce_mode()
+MODEL_ALIASES = {
+    alias: os.getenv(f"RAOS_MODEL_{alias.upper()}", default)
+    for alias, default in {
+        "fake": "fake-local",
+        "routine": "gpt-6-luna",
+        "default": "gpt-6.2-sol",
+        "escalation": "gpt-6.2-astra",
+    }.items()
+}
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or secrets.token_urlsafe(48)
+DEBUG = False
+ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
+ROOT_URLCONF = "config.urls"
+USE_TZ = True
+TIME_ZONE = "UTC"
+INSTALLED_APPS = [
+    "django.contrib." + name
+    for name in ("auth", "contenttypes", "sessions", "messages", "staticfiles", "admin")
+] + ["apps.core", "apps.agents", "apps.orchestration"]
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ]
+        },
+    }
+]
+STATIC_URL = "/static/"
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.getenv("PGDATABASE", "raos"),
+        "USER": os.getenv("PGUSER", "raos"),
+        "PASSWORD": os.getenv("PGPASSWORD", ""),
+        "HOST": os.getenv("PGHOST", "localhost"),
+        "PORT": os.getenv("PGPORT", "5432"),
+        "OPTIONS": {"connect_timeout": 2, "options": "-c statement_timeout=10000"},
+    }
+}
+CELERY_BROKER_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+CELERY_BROKER_TRANSPORT_OPTIONS = {"socket_connect_timeout": 2, "socket_timeout": 2}
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TASK_IGNORE_RESULT = True
+CELERY_TASK_ACKS_LATE = True
+CELERY_TASK_REJECT_ON_WORKER_LOST = True
