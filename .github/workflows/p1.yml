@@ -20,7 +20,7 @@ jobs:
       - name: Validate foundation
         run: |
           docker compose exec -T app ruff check --no-cache .
-          docker compose exec -T app ruff format --check .
+          docker compose exec -T app ruff format --no-cache --check .
           docker compose exec -T app python manage.py check
           docker compose exec -T app python manage.py makemigrations --check --dry-run
           docker compose exec -T app python manage.py migrate --check
