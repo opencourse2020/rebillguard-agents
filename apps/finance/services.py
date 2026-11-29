@@ -4,7 +4,7 @@ import re
 import secrets
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 from uuid import UUID
 
 from django.conf import settings
@@ -14,14 +14,24 @@ from django.utils import timezone
 from pydantic import ValidationError
 
 from apps.agents.accounting import PriceTable, Rates, Usage
-from apps.agents.roles import GOVERNED, REGISTERED
+from apps.agents.eligibility import eligible
+from apps.agents.roles import GOVERNED, REGISTERED, Role
 from apps.core.controls import Denied, digest, event, operator
 from apps.core.models import BusinessObjective
 from apps.governance import services as policy
-from apps.governance.models import ActionProposal
+from apps.governance.models import ActionProposal, PolicyVersion
 from apps.orchestration.models import AgentRun, AgentTask, State
 
-from .models import BudgetAccount, InputBound, LedgerEntry, ProviderRequest
+from . import mandates
+from .models import (
+    BudgetAccount,
+    InputBound,
+    LedgerEntry,
+    ProviderRequest,
+    StandingDecision,
+    StandingMandate,
+    TokenCountEvidence,
+)
 
 HELD = ("reserved", "dispatched", "received", "observed", "uncertain")
 FINAL = ("estimated", "billed")
@@ -149,6 +159,7 @@ class Binding:
     root_id: UUID
     lease: UUID = field(repr=False)
     synthetic: bool = True
+    standing: bool = False
 
 
 @dataclass(frozen=True)
@@ -284,14 +295,54 @@ class Quote:
             raise Denied("dispatch_denied")
 
 
-def gates(binding, identity, body):
+@dataclass(frozen=True)
+class DispatchContext:
+    task: AgentTask
+    account: BudgetAccount
+    current: PolicyVersion
+    spec: Role
+    model: str
+    output: int
+    table: PriceTable
+    rates: Rates
+    valid_until: datetime
+
+    def quote(self, bound, expires_at):
+        if bound < 1 or bound + self.output > self.table.short_context:
+            raise Denied("unbounded_request")
+        cost = (bound * self.rates.input + self.output * self.rates.output) / MILLION
+        return Quote(
+            self.table.version,
+            self.model,
+            self.rates,
+            bound,
+            self.output,
+            self.table.short_context,
+            cost.quantize(Decimal("0.0000000001"), rounding=ROUND_CEILING),
+            min(expires_at, self.valid_until),
+        )
+
+
+@dataclass(frozen=True)
+class Authorization:
+    quote: Quote
+    grant: ActionProposal | None = None
+    mandate: StandingMandate | None = None
+    evidence: TokenCountEvidence | None = None
+    terms: mandates.Terms | None = None
+
+
+def lock_context(binding, identity, body):
     now = timezone.now().astimezone(UTC)
     task = (
         AgentTask.objects.select_for_update(of=("self",))
         .select_related("agent")
         .get(pk=binding.task_id)
     )
-    if (not binding.synthetic and not settings.RAOS_LIVE) or not (
+    live_enabled = (
+        settings.RAOS_STANDING_LIVE if binding.standing else settings.RAOS_LIVE
+    )
+    if (not binding.synthetic and not live_enabled) or not (
         task.state == State.RUNNING
         and task.lease_token == binding.lease
         and task.lease_until > now
@@ -307,7 +358,8 @@ def gates(binding, identity, body):
         outcome="running",
     ).first()
     spec = REGISTERED.get((task.task_type, task.agent.prompt_version))
-    if not root or spec != GOVERNED or identity.sequence < 1:
+    expected = eligible(task).root if binding.standing else GOVERNED
+    if not root or spec != expected or identity.sequence < 1:
         raise Denied("invalid_binding")
     if identity.invocation == root.pk:
         if identity.parent is not None or identity.role != spec.key:
@@ -318,6 +370,15 @@ def gates(binding, identity, body):
         from apps.agents.roles import CURRENT
 
         spec = CURRENT[identity.role]
+    if binding.standing:
+        from apps.agents.routing import route
+
+        if (
+            root.role != expected.key
+            or root.definition_version != expected.version
+            or route(spec, task.payload["complexity"]).alias != identity.tier
+        ):
+            raise Denied("standing_route_denied")
     policy.running()
     current = policy.active(task.scope, binding.synthetic)
     objective = None
@@ -327,10 +388,21 @@ def gates(binding, identity, body):
             .filter(key="original-target")
             .first()
         )
+    allocation = {"scope": task.scope}
+    if binding.standing:
+        from .models import MandateTask
+
+        allocation = {
+            "pk": MandateTask.objects.filter(
+                task=task, mandate__policy__scope=task.scope
+            )
+            .values_list("mandate__account_id", flat=True)
+            .first()
+        }
     account = (
         BudgetAccount.objects.select_for_update()
         .filter(
-            scope=task.scope,
+            **allocation,
             synthetic=binding.synthetic,
             active=True,
             incident=False,
@@ -347,22 +419,6 @@ def gates(binding, identity, body):
     ):
         raise Denied("missing_authority")
     model, out = validate_wire(body, spec, identity.tier)
-    action = policy.SIMULATE if binding.synthetic else policy.RESPONSES
-    proposals = ActionProposal.objects.select_for_update().filter(
-        task=task,
-        scope=task.scope,
-        synthetic=binding.synthetic,
-        action=action,
-        state="approved",
-        policy=current,
-    )
-    body_hash = digest(body)
-    if not binding.synthetic:
-        proposals = proposals.filter(payload__body_digest=body_hash)
-    grant = proposals.order_by("created_at").first()
-    if not grant:
-        raise Denied("approval_denied")
-    policy.approved(grant, current)
     # The recorded synthetic tariff has a fixed as-of date. Real authorization uses the current UTC day.
     table = pricing(date(2026, 11, 29) if binding.synthetic else now.date())
     rates = table.models.get(model)
@@ -374,60 +430,84 @@ def gates(binding, identity, body):
         or not rates.output
     ):
         raise Denied("pricing_unknown")
-    expirations = [task.lease_until, account.expires_at, grant.expires_at]
+    ends = [task.lease_until, account.expires_at]
     if task.deadline:
-        expirations.append(task.deadline)
-    if binding.synthetic:
-        bound = table.short_context - out
-    else:
+        ends.append(task.deadline)
+    if objective:
+        ends.append(
+            datetime.combine(
+                min(table.review_until, objective.period_end) + timedelta(days=1),
+                time.min,
+                UTC,
+            )
+        )
+    return DispatchContext(
+        task, account, current, spec, model, out, table, rates, min(ends)
+    )
+
+
+def approval_authority(context, body):
+    action = policy.SIMULATE if context.account.synthetic else policy.RESPONSES
+    proposals = ActionProposal.objects.select_for_update().filter(
+        task=context.task,
+        scope=context.task.scope,
+        synthetic=context.account.synthetic,
+        action=action,
+        state="approved",
+        policy=context.current,
+    )
+    body_hash = digest(body)
+    if not context.account.synthetic:
+        proposals = proposals.filter(payload__body_digest=body_hash)
+    grant = proposals.order_by("created_at").first()
+    if not grant:
+        raise Denied("approval_denied")
+    policy.approved(grant, context.current)
+    bound = context.table.short_context - context.output
+    expires_at = grant.expires_at
+    if not context.account.synthetic:
         cert = policy.WireGrant.model_validate(grant.payload)
         if (
-            cert.model != model
-            or cert.pricing_version != table.version
-            or cert.max_input + out > table.short_context
+            cert.model != context.model
+            or cert.pricing_version != context.table.version
             or cert.max_usd > Decimal("0.25")
         ):
             raise Denied("unbounded_request")
         proof = (
             InputBound.objects.filter(
-                scope=task.scope,
+                scope=context.task.scope,
                 reference=cert.bound_reference,
                 body_digest=body_hash,
-                model=model,
-                pricing_version=table.version,
+                model=context.model,
+                pricing_version=context.table.version,
                 max_input=cert.max_input,
-                expires_at__gt=now,
+                expires_at__gt=timezone.now(),
             )
             .exclude(verified_by=grant.reviewed_by)
             .first()
         )
         if not proof:
             raise Denied("unbounded_request")
-        expirations.extend(
-            [
-                proof.expires_at,
-                datetime.combine(
-                    min(table.review_until, objective.period_end) + timedelta(days=1),
-                    time.min,
-                    UTC,
-                ),
-            ]
-        )
         bound = proof.max_input
-    if bound < 1:
-        raise Denied("unbounded_request")
-    amount = (bound * rates.input + out * rates.output) / MILLION
-    quote = Quote(
-        table.version,
-        model,
-        rates,
-        bound,
-        out,
-        table.short_context,
-        amount,
-        min(expirations),
-    )
-    return task, account, grant, current, quote
+        expires_at = min(expires_at, proof.expires_at)
+    return Authorization(context.quote(bound, expires_at), grant=grant)
+
+
+def gates(binding, identity, body, evidence_id):
+    ctx = lock_context(binding, identity, body)
+    if not binding.standing:
+        if evidence_id:
+            raise Denied("wrong_authority_mode")
+        return ctx, approval_authority(ctx, body)
+    from .counting import verify_evidence
+
+    mandate, terms = mandates.authorized(ctx, identity, body)
+    proof = verify_evidence(ctx, binding, identity, body, mandate, evidence_id)
+    bound = proof.input_tokens + proof.margin
+    if bound > terms.max_input:
+        raise Denied("mandate_input_limit")
+    quote = ctx.quote(bound, min(mandate.expires_at, proof.expires_at))
+    return ctx, Authorization(quote, mandate=mandate, evidence=proof, terms=terms)
 
 
 def committed(rows, start=None):
@@ -442,7 +522,9 @@ def committed(rows, start=None):
     return (amounts["held"] or ZERO) + (amounts["spent"] or ZERO)
 
 
-def available(task, account, grant, current, identity, amount, *, exclude=None):
+def available(context, authority, identity, *, exclude=None):
+    task, account = context.task, context.account
+    amount = authority.quote.maximum
     now = timezone.now().astimezone(UTC)
     day = now.replace(hour=0, minute=0, second=0, microsecond=0)
     rows = account.requests.exclude(pk=exclude)
@@ -457,16 +539,48 @@ def available(task, account, grant, current, identity, amount, *, exclude=None):
             else account.routine_task,
             None,
         ),
-        (
-            rows.filter(proposal=grant),
-            min(usd(grant.payload["max_usd"]), usd(current.rules["max_action_usd"])),
-            None,
-        ),
     ]
-    if not account.synthetic:
-        if rows.exclude(task=task).exclude(state="released").exists():
-            raise Denied("one_time_smoke")
-        checks.append((rows, Decimal("0.25"), None))
+    if authority.mandate:
+        terms = authority.terms
+        # One lineage per account. Replacing the mandate cannot erase earlier holds or reset a task.
+        standing = rows.filter(standing_decision__isnull=False)
+        per_task = standing.filter(task=task)
+        if per_task.count() >= terms.requests_per_task:
+            raise Denied("request_limit")
+        task_cap = (
+            terms.advanced_task
+            if task.payload.get("complexity") == "complex"
+            else terms.routine_task
+        )
+        checks.extend(
+            [
+                (standing, terms.aggregate, None),
+                (standing, terms.monthly, day.replace(day=1)),
+                (standing, terms.daily, day),
+                (
+                    per_task,
+                    min(task_cap, usd(context.current.rules["max_action_usd"])),
+                    None,
+                ),
+            ]
+        )
+    else:
+        grant = authority.grant
+        checks.append(
+            (
+                rows.filter(proposal=grant),
+                min(
+                    usd(grant.payload["max_usd"]),
+                    usd(context.current.rules["max_action_usd"]),
+                ),
+                None,
+            )
+        )
+        if not account.synthetic:
+            smoke = rows.filter(proposal__isnull=False)
+            if smoke.exclude(task=task).exclude(state="released").exists():
+                raise Denied("one_time_smoke")
+            checks.append((smoke, Decimal("0.25"), None))
     for key, value, limits in (
         ("role", identity.role, account.role_caps),
         ("tier", identity.tier, account.tier_caps),
@@ -482,6 +596,25 @@ def available(task, account, grant, current, identity, amount, *, exclude=None):
         raise Denied("premium_limit")
 
 
+def audit_standing_denial(binding, wire, code):
+    from .models import MandateTask
+
+    assignment = (
+        MandateTask.objects.select_related("task", "mandate")
+        .filter(task_id=binding.task_id)
+        .first()
+    )
+    if assignment:
+        event(
+            assignment.task,
+            "standing_request_denied",
+            wire_digest=digest(wire),
+            mandate=str(assignment.mandate_id),
+            version=assignment.mandate.version,
+            code=code,
+        )
+
+
 def entry(r, kind, amount, actor="service:gateway", reference=""):
     LedgerEntry.objects.create(
         request=r, kind=kind, amount=amount, actor=actor, reference=reference
@@ -490,8 +623,9 @@ def entry(r, kind, amount, actor="service:gateway", reference=""):
 
 
 @transaction.atomic
-def reserve(binding, identity, body):
-    task, account, grant, current, quote = gates(binding, identity, body)
+def reserve(binding, identity, body, *, evidence_id=None):
+    context, auth = gates(binding, identity, body, evidence_id)
+    task, account, quote = context.task, context.account, auth.quote
     if account.requests.filter(
         task=task,
         attempt=binding.attempt,
@@ -499,9 +633,19 @@ def reserve(binding, identity, body):
         sequence=identity.sequence,
     ).exists():
         raise Denied("duplicate_request")
-    available(task, account, grant, current, identity, quote.maximum)
+    available(context, auth, identity)
     quote.check_expiry()
     key = secrets.token_urlsafe(32)
+    decision = None
+    if auth.mandate:
+        decision = StandingDecision.objects.create(
+            mandate=auth.mandate,
+            evidence=auth.evidence,
+            wire_digest=digest(body),
+            mandate_digest=auth.mandate.content_digest,
+            maximum=quote.maximum,
+        )
+        event(decision, "standing_request_authorized", correlation=task.correlation_id)
     r = ProviderRequest.objects.create(
         account=account,
         root_id=binding.root_id,
@@ -511,7 +655,8 @@ def reserve(binding, identity, body):
         parent_invocation=identity.parent,
         sequence=identity.sequence,
         correlation_id=task.correlation_id,
-        proposal=grant,
+        proposal=auth.grant,
+        standing_decision=decision,
         role=identity.role,
         tier=identity.tier,
         model=quote.model,
@@ -537,8 +682,9 @@ def authenticated(receipt):
 
 
 @transaction.atomic
-def mark_dispatch(binding, identity, body, receipt):
-    task, account, grant, current, quote = gates(binding, identity, body)
+def mark_dispatch(binding, identity, body, receipt, *, evidence_id=None):
+    context, auth = gates(binding, identity, body, evidence_id)
+    task, account, quote = context.task, context.account, auth.quote
     r = authenticated(receipt)
     if (
         r.state != "reserved"
@@ -560,7 +706,7 @@ def mark_dispatch(binding, identity, body, receipt):
         != (
             task.pk,
             account.pk,
-            grant.pk,
+            auth.grant.pk if auth.grant else None,
             digest(body),
             quote.version,
             identity.invocation,
@@ -572,13 +718,24 @@ def mark_dispatch(binding, identity, body, receipt):
             binding.attempt,
             quote.maximum,
         )
+        or (
+            auth.mandate
+            and (
+                not r.standing_decision_id
+                or r.standing_decision.mandate_id != auth.mandate.pk
+                or r.standing_decision.evidence_id != auth.evidence.pk
+                or r.standing_decision.wire_digest != r.body_digest
+            )
+        )
+        or r.max_input != quote.max_input
+        or r.max_output != quote.max_output
         or r.rates != quote.rates.model_dump(mode="json")
     ):
         raise Denied("dispatch_denied")
-    available(task, account, grant, current, identity, quote.maximum, exclude=r.pk)
+    available(context, auth, identity, exclude=r.pk)
     quote.check_expiry()
-    if not binding.synthetic:
-        policy.consumed(grant, "service:gateway", "provider_dispatch")
+    if not binding.synthetic and auth.grant:
+        policy.consumed(auth.grant, "service:gateway", "provider_dispatch")
     r.state, r.dispatched_at = "dispatched", timezone.now()
     r.save(update_fields=["state", "dispatched_at"])
     entry(r, "dispatched", r.reserved)
@@ -676,6 +833,12 @@ def settle(pk):
     r.settled_at = timezone.now()
     transition(r, "estimated", ["cost", "settled_at"])
     entry(r, "estimated", r.cost)
+    if r.standing_decision_id and (
+        u.input_tokens > r.max_input or u.output_tokens > r.max_output
+    ):
+        account.incident = True
+        account.save(update_fields=["incident"])
+        entry(r, "bound_violation", r.cost)
     overrun(account, r)
     return r.cost
 
@@ -723,7 +886,10 @@ def review_incident(user, account, reference):
     if (
         not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", reference)
         or account.requests.exclude(state__in=["billed", "released"])
-        .filter(Q(cost__gt=F("reserved")) | Q(entries__kind="tariff_unknown"))
+        .filter(
+            Q(cost__gt=F("reserved"))
+            | Q(entries__kind__in=["tariff_unknown", "bound_violation"])
+        )
         .exists()
     ):
         raise Denied("incident_unresolved")

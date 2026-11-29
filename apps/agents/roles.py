@@ -13,6 +13,8 @@ PROSPECT = "demo_prospect_review"
 QUALITY = "demo_quality_review"
 EXECUTIVE = "demo_executive"
 SCOPE = "synthetic-demo"
+STANDING_SCOPE = "synthetic-standing-demo"
+STANDING_REVIEW = "demo_standing_review"
 
 
 class ReviewInput(SyntheticInput):
@@ -139,8 +141,36 @@ GOVERNED = replace(
     tools=EXEC.tools | MEMORY_TOOLS,
     limits=Limits(turns=8),
 )
+
+
+class StandingInput(ReviewInput):
+    propose_email: Literal[False] = False
+    evidence: Literal["synthetic LTL rebill"] = "synthetic LTL rebill"
+
+
+STANDING = Role(
+    STANDING_REVIEW,
+    1,
+    prompts.Prompt(
+        "standing-review",
+        "p31-v1",
+        "Read the synthetic qualification score, then return the typed classification."
+        + prompts.RULES,
+    ),
+    StandingInput,
+    ProspectOutput,
+    "routine",
+    frozenset({"routine", "default"}),
+    frozenset({"qualification_score"}),
+)
+
+
+def scope_for(role):
+    return STANDING_SCOPE if role == STANDING else SCOPE
+
+
 REGISTERED = {
-    (r.key, r.prompt.version): r for r in (LEGACY, REVIEW, QA, EXEC, GOVERNED)
+    (r.key, r.prompt.version): r for r in (LEGACY, REVIEW, QA, EXEC, GOVERNED, STANDING)
 }
 CURRENT = {r.key: r for r in (REVIEW, QA, EXEC)}
 

@@ -3,7 +3,7 @@
 import json
 from uuid import uuid4
 
-from apps.agents.roles import PROSPECT, QUALITY, Plan
+from apps.agents.roles import PROSPECT, QUALITY, STANDING_REVIEW, Plan
 
 
 async def respond(body, request, ctx):
@@ -24,9 +24,11 @@ async def respond(body, request, ctx):
     tool = (
         "retrieve_verified_facts"
         if plan
-        else {PROSPECT: "qualification_score", QUALITY: "quality_fixture"}.get(
-            request.role.key
-        )
+        else {
+            PROSPECT: "qualification_score",
+            STANDING_REVIEW: "qualification_score",
+            QUALITY: "quality_fixture",
+        }.get(request.role.key)
     )
     if tool and prior is None:
         args = (
@@ -34,7 +36,7 @@ async def respond(body, request, ctx):
             if plan
             else {
                 "reference": "fixture:ltl"
-                if request.role.key == PROSPECT
+                if tool == "qualification_score"
                 else "fixture:qa"
             }
         )
@@ -58,7 +60,7 @@ async def respond(body, request, ctx):
             if not any(r["verified"] and r["kind"] == "fact" for r in data["records"]):
                 raise ValueError("missing_verified_fixture")
             value = {"children": [PROSPECT, QUALITY]}
-        elif request.role.key == PROSPECT:
+        elif request.role.key in (PROSPECT, STANDING_REVIEW):
             value = {
                 **envelope,
                 "evidence_refs": ["fixture:ltl"],

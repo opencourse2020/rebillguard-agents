@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from apps.agents.limits import Fault
 from apps.agents.models import AgentDefinition
-from apps.agents.roles import CURRENT, GOVERNED, resolve
+from apps.agents.roles import CURRENT, GOVERNED, STANDING, resolve
 from apps.agents.runtime import Runtime
 from config.celery import app
 
@@ -33,7 +33,7 @@ def execute(task_id):
             end = min(end, task.deadline)
         root_id = task.runs.get(attempt=task.attempts, parent__isnull=True).id
         provider = None
-        if role == GOVERNED:
+        if role in (GOVERNED, STANDING):
             from django.conf import settings
 
             from apps.agents.governed_provider import GovernedProvider
@@ -47,6 +47,17 @@ def execute(task_id):
                     synthetic=False, action="provider.responses", state="approved"
                 ).exists()
             )
+            if role == STANDING:
+                from apps.finance.models import MandateTask
+
+                assignment = (
+                    MandateTask.objects.filter(task=task)
+                    .values("mandate__account__synthetic")
+                    .first()
+                )
+                if assignment is None:
+                    raise Fault("policy_blocked")
+                real = not assignment["mandate__account__synthetic"]
             provider = GovernedProvider(
                 Binding(
                     task.id,
@@ -54,6 +65,7 @@ def execute(task_id):
                     root_id,
                     task.lease_token,
                     synthetic=not real,
+                    standing=role == STANDING,
                 ),
                 fixture=None if real else respond,
             )

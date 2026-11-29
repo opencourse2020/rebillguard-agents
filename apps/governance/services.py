@@ -32,6 +32,9 @@ class Rules(Schema):
     ] = Field(max_length=3)
     deny: list[str] = Field(max_length=16)
     require_approval: list[str] = Field(max_length=3)
+    standing: list[Literal["provider.responses", "provider.input_tokens"]] = Field(
+        default_factory=list, max_length=2
+    )
     max_action_usd: Decimal = Field(ge=0, le=100, decimal_places=10)
 
 
