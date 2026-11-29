@@ -1,0 +1,5 @@
+Django>=5.2,<5.3
+celery[redis]>=5.5,<6
+psycopg[binary]>=3.2,<4
+pydantic>=2.10,<3
+ruff
