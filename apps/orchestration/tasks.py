@@ -1,24 +1,53 @@
-from pydantic import ValidationError
+import asyncio
+import time
+from datetime import timedelta
 
-from apps.agents.registry import SyntheticInput, TransientFailure, classify
+from billiard.exceptions import SoftTimeLimitExceeded
+from django.utils import timezone
+
+from apps.agents.limits import Fault
+from apps.agents.models import AgentDefinition
+from apps.agents.roles import CURRENT, resolve
+from apps.agents.runtime import Runtime
 from config.celery import app
 
-from .services import claim, finish
+from .services import LEASE, claim, finish
 
 
-@app.task(name="raos.synthetic_review", ignore_result=True)
+@app.task(
+    name="raos.synthetic_review", ignore_result=True, soft_time_limit=50, time_limit=55
+)
 def execute(task_id):
     task = claim(task_id)
     if task is None:
         return
     try:
-        data = SyntheticInput.model_validate(task.payload)
-        result = classify(task.id, data, task.attempts)
-        finish(task.id, task.lease_token, output=result)
-    except TransientFailure:
-        finish(task.id, task.lease_token, error="transient")
-    except ValidationError:
-        finish(task.id, task.lease_token, error="invalid_output")
+        role = resolve(task.agent)
+        # Load the known graph before entering the purely local async execution.
+        definitions = {role.key: role}
+        for row in AgentDefinition.objects.filter(role__in=role.delegates):
+            if row.prompt_version == CURRENT[row.role].prompt.version:
+                definitions[row.role] = resolve(row)
+        end = task.lease_until - LEASE + timedelta(seconds=role.limits.seconds)
+        if task.deadline:
+            end = min(end, task.deadline)
+        root_id = task.runs.get(attempt=task.attempts, parent__isnull=True).id
+        records = asyncio.run(
+            Runtime(definitions).execute(
+                role,
+                task.payload,
+                task_id=task.id,
+                attempt=task.attempts,
+                correlation_id=task.correlation_id,
+                scope=task.scope,
+                deadline=time.monotonic() + (end - timezone.now()).total_seconds(),
+                root_id=root_id,
+            )
+        )
+        finish(task.id, task.lease_token, records=records)
+    except SoftTimeLimitExceeded:
+        finish(task.id, task.lease_token, error="timeout")
+    except Fault as exc:
+        finish(task.id, task.lease_token, error=exc.code)
     except Exception:
-        # Persist only a stable code. An interrupted attempt is also recoverable by lease.
         finish(task.id, task.lease_token, error="handler_failure")

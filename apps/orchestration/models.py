@@ -44,6 +44,20 @@ class AgentTask(Entity):
 
 class AgentRun(Entity):
     task = models.ForeignKey(AgentTask, on_delete=models.PROTECT, related_name="runs")
+    parent = models.ForeignKey(
+        "self", on_delete=models.PROTECT, null=True, related_name="children"
+    )
+    role = models.CharField(max_length=48, blank=True)
+    definition_version = models.PositiveSmallIntegerField(null=True)
+    prompt_id = models.CharField(max_length=48, blank=True)
+    prompt_hash = models.CharField(max_length=64, blank=True)
+    routing = models.JSONField(default=dict)
+    execution_status = models.CharField(max_length=32, blank=True)
+    estimated_cost_usd = models.DecimalField(
+        max_digits=20, decimal_places=10, null=True
+    )
+    pricing_version = models.CharField(max_length=64, blank=True)
+    started_at = models.DateTimeField(null=True)
     attempt = models.PositiveIntegerField()
     provider = models.CharField(max_length=24)
     model = models.CharField(max_length=80)
@@ -62,7 +76,16 @@ class AgentRun(Entity):
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=["task", "attempt"], name="unique_attempt")
+            models.UniqueConstraint(
+                fields=["task", "attempt"],
+                condition=models.Q(parent__isnull=True),
+                name="unique_root_attempt",
+            ),
+            models.UniqueConstraint(
+                fields=["parent", "role"],
+                condition=models.Q(parent__isnull=False),
+                name="unique_delegated_role",
+            ),
         ]
 
 

@@ -1,5 +1,5 @@
 x-runtime: &runtime
-  image: raos-p1:local
+  image: raos-p2:local
   env_file: .env
   environment:
     PGHOST: db

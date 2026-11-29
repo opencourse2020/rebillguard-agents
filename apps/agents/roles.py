@@ -1,0 +1,165 @@
+"""Code-owned schemas, prompt versions, grants and the complete delegation graph."""
+
+from dataclasses import dataclass
+from typing import Literal
+
+from pydantic import Field, ValidationError
+
+from . import prompts
+from .limits import Fault, Limits
+from .registry import Envelope, Result, Schema, SyntheticInput
+
+PROSPECT = "demo_prospect_review"
+QUALITY = "demo_quality_review"
+EXECUTIVE = "demo_executive"
+SCOPE = "synthetic-demo"
+
+
+class ReviewInput(SyntheticInput):
+    complexity: Literal["routine", "standard", "complex"] = "routine"
+
+
+class ExecutiveInput(ReviewInput):
+    complexity: Literal["routine", "standard", "complex"] = "standard"
+
+
+class Qualification(Result):
+    score: int = Field(ge=0, le=100, strict=True)
+
+
+class ProspectOutput(Envelope):
+    result: Qualification
+
+
+class Check(Schema):
+    verdict: Literal["verified", "needs_review"]
+
+
+class QualityOutput(Envelope):
+    result: Check
+    evidence_refs: list[Literal["fixture:qa", "fixture:ltl"]] = Field(max_length=2)
+
+
+class Summary(Schema):
+    classification: Literal["ltl_review", "insufficient_evidence"]
+    score: int = Field(ge=0, le=100, strict=True)
+    verdict: Literal["verified", "needs_review"]
+
+
+class ExecutiveOutput(QualityOutput):
+    result: Summary
+
+
+class Plan(Schema):
+    children: list[Literal["demo_prospect_review", "demo_quality_review"]] = Field(
+        min_length=1, max_length=2
+    )
+
+
+@dataclass(frozen=True)
+class Role:
+    key: str
+    version: int
+    prompt: prompts.Prompt
+    input_schema: type[Schema]
+    output_schema: type[Envelope]
+    default_alias: str
+    aliases: frozenset[str]
+    tools: frozenset[str] = frozenset()
+    delegates: tuple[str, ...] = ()
+    limits: Limits = Limits()
+    enabled: bool = True
+
+    def db_defaults(self):
+        limits = (
+            {"max_attempts": self.limits.max_attempts}
+            if self == LEGACY
+            else self.limits.model_dump()
+        )
+        return dict(
+            definition_version=self.version,
+            model_alias=self.default_alias,
+            tool_allowlist=sorted(self.tools),
+            limits=limits,
+        )
+
+
+LEGACY = Role(
+    PROSPECT, 1, prompts.LEGACY, SyntheticInput, Envelope, "fake", frozenset({"fake"})
+)
+REVIEW = Role(
+    PROSPECT,
+    2,
+    prompts.PROSPECT,
+    ReviewInput,
+    ProspectOutput,
+    "routine",
+    frozenset({"routine", "default"}),
+    frozenset({"prospect_evidence", "qualification_score"}),
+)
+QA = Role(
+    QUALITY,
+    1,
+    prompts.QUALITY,
+    ReviewInput,
+    QualityOutput,
+    "default",
+    frozenset({"default"}),
+    frozenset({"quality_fixture"}),
+)
+EXEC = Role(
+    EXECUTIVE,
+    1,
+    prompts.EXECUTIVE,
+    ExecutiveInput,
+    ExecutiveOutput,
+    "default",
+    frozenset({"default", "escalation"}),
+    REVIEW.tools | QA.tools,
+    (PROSPECT, QUALITY),
+)
+REGISTERED = {(r.key, r.prompt.version): r for r in (LEGACY, REVIEW, QA, EXEC)}
+CURRENT = {r.key: r for r in (REVIEW, QA, EXEC)}
+
+
+def resolve(record):
+    spec = REGISTERED.get((record.role, record.prompt_version))
+    if spec is None or not (record.enabled and spec.enabled):
+        raise Fault("definition_denied")
+    for name, value in spec.db_defaults().items():
+        actual = getattr(record, name)
+        # P1 allowed empty limits and enforced three attempts in code.
+        if spec == LEGACY and name == "limits" and actual == {}:
+            continue
+        if name == "limits":
+            try:
+                Limits.model_validate(actual)
+            except ValidationError:
+                raise Fault("definition_denied") from None
+        if actual != value:
+            raise Fault("definition_denied")
+    return spec
+
+
+def evidence_for(data):
+    return (
+        frozenset({"fixture:ltl", "fixture:qa"})
+        if data.evidence == "synthetic LTL rebill"
+        else frozenset()
+    )
+
+
+def supported_references(envelope, authorized):
+    """Verified demo findings need their source fixture and can cite only scoped refs."""
+    required = set()
+    if (
+        isinstance(envelope.result, (Result, Summary))
+        and envelope.result.classification == "ltl_review"
+    ):
+        required.add("fixture:ltl")
+    if (
+        isinstance(envelope.result, (Check, Summary))
+        and envelope.result.verdict == "verified"
+    ):
+        required.add("fixture:qa")
+    return required <= set(envelope.evidence_refs) <= authorized

@@ -133,7 +133,7 @@ class DurableTests(TransactionTestCase):
     def test_safe_exception(self):
         with (
             patch(
-                "apps.orchestration.tasks.classify",
+                "apps.agents.providers.classify",
                 side_effect=RuntimeError("private-marker"),
             ),
             self.assertNoLogs(level="WARNING"),
