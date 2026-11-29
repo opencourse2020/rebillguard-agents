@@ -201,7 +201,7 @@ class FinancialTests(P3Case):
     def test_after_observation_crash_overrun_blocks_and_billing_review(self):
         r = self.send()
         f.receive(r, "resp_high")
-        f.observe(r, "resp_high", self.w["model"], usage(input_tokens=100000))
+        f.observe(r, "resp_high", self.w["model"], usage(output_tokens=4000))
         self.assertEqual(reconcile()[1], 1)
         row = ProviderRequest.objects.get()
         self.assertGreater(row.cost, row.reserved)
@@ -217,6 +217,19 @@ class FinancialTests(P3Case):
         f.review_incident(self.user, self.a, "case-1")
         self.a.refresh_from_db()
         self.assertFalse(self.a.incident)
+
+    def test_unsupported_observed_tariff_keeps_full_hold(self):
+        r = self.send()
+        f.receive(r, "resp_long")
+        self.assertFalse(
+            f.observe(r, "resp_long", self.w["model"], usage(input_tokens=20000))
+        )
+        row = ProviderRequest.objects.get()
+        self.assertEqual(row.state, "uncertain")
+        self.assertEqual(f.committed(self.a.requests.all()), row.reserved)
+        self.assertTrue(row.account.incident)
+        with self.assertRaises(Denied):
+            f.review_incident(self.user, self.a, "review")
 
     def test_task_grant_aggregates_children_and_limits_premium(self):
         BudgetAccount.objects.update(routine_task="0.5")

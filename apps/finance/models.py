@@ -72,6 +72,7 @@ class ProviderRequest(Entity):
     rates = models.JSONField()
     body_digest = models.CharField(max_length=64)
     receipt_key_hash = models.CharField(max_length=64)
+    short_context = models.PositiveIntegerField(default=16384)
     max_input = models.PositiveIntegerField()
     max_output = models.PositiveIntegerField()
     reserved = money()

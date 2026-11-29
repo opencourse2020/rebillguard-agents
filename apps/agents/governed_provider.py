@@ -92,9 +92,15 @@ class GovernedProvider(OpenAIProvider):
                 return status, raw
             response_id = raw.get("id")
             await db(finance.receive)(receipt, response_id)
-            await db(finance.observe)(
-                receipt, response_id, raw.get("model"), raw.get("usage")
+            priced = await db(finance.observe)(
+                receipt,
+                response_id,
+                raw.get("model"),
+                raw.get("usage"),
+                raw.get("service_tier"),
             )
+            if not priced:
+                raise Denied("unsupported_usage")
             await db(finance.settle)(receipt.request_id)
             return status, raw
         except Denied:

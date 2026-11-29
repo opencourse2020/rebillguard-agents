@@ -3,7 +3,7 @@
 import re
 import secrets
 from dataclasses import dataclass, field
-from datetime import UTC, date
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from uuid import UUID
 
@@ -268,6 +268,22 @@ def validate_wire(body, spec, tier):
     return model, out
 
 
+@dataclass(frozen=True)
+class Quote:
+    version: str
+    model: str
+    rates: Rates
+    max_input: int
+    max_output: int
+    short_context: int
+    maximum: Decimal
+    valid_until: datetime
+
+    def check_expiry(self):
+        if timezone.now() >= self.valid_until:
+            raise Denied("dispatch_denied")
+
+
 def gates(binding, identity, body):
     now = timezone.now().astimezone(UTC)
     task = (
@@ -358,6 +374,9 @@ def gates(binding, identity, body):
         or not rates.output
     ):
         raise Denied("pricing_unknown")
+    expirations = [task.lease_until, account.expires_at, grant.expires_at]
+    if task.deadline:
+        expirations.append(task.deadline)
     if binding.synthetic:
         bound = table.short_context - out
     else:
@@ -384,11 +403,31 @@ def gates(binding, identity, body):
         )
         if not proof:
             raise Denied("unbounded_request")
+        expirations.extend(
+            [
+                proof.expires_at,
+                datetime.combine(
+                    min(table.review_until, objective.period_end) + timedelta(days=1),
+                    time.min,
+                    UTC,
+                ),
+            ]
+        )
         bound = proof.max_input
     if bound < 1:
         raise Denied("unbounded_request")
     amount = (bound * rates.input + out * rates.output) / MILLION
-    return task, account, grant, current, table, rates, model, bound, out, amount
+    quote = Quote(
+        table.version,
+        model,
+        rates,
+        bound,
+        out,
+        table.short_context,
+        amount,
+        min(expirations),
+    )
+    return task, account, grant, current, quote
 
 
 def committed(rows, start=None):
@@ -452,9 +491,7 @@ def entry(r, kind, amount, actor="service:gateway", reference=""):
 
 @transaction.atomic
 def reserve(binding, identity, body):
-    task, account, grant, current, table, rates, model, bound, out, amount = gates(
-        binding, identity, body
-    )
+    task, account, grant, current, quote = gates(binding, identity, body)
     if account.requests.filter(
         task=task,
         attempt=binding.attempt,
@@ -462,7 +499,8 @@ def reserve(binding, identity, body):
         sequence=identity.sequence,
     ).exists():
         raise Denied("duplicate_request")
-    available(task, account, grant, current, identity, amount)
+    available(task, account, grant, current, identity, quote.maximum)
+    quote.check_expiry()
     key = secrets.token_urlsafe(32)
     r = ProviderRequest.objects.create(
         account=account,
@@ -476,17 +514,18 @@ def reserve(binding, identity, body):
         proposal=grant,
         role=identity.role,
         tier=identity.tier,
-        model=model,
+        model=quote.model,
         provider="openai_mock" if binding.synthetic else "openai",
-        pricing_version=table.version,
-        rates=rates.model_dump(mode="json"),
+        pricing_version=quote.version,
+        rates=quote.rates.model_dump(mode="json"),
         body_digest=digest(body),
         receipt_key_hash=digest(key),
-        max_input=bound,
-        max_output=out,
-        reserved=amount,
+        short_context=quote.short_context,
+        max_input=quote.max_input,
+        max_output=quote.max_output,
+        reserved=quote.maximum,
     )
-    entry(r, "reserved", amount)
+    entry(r, "reserved", quote.maximum)
     return Receipt(r.pk, key)
 
 
@@ -499,9 +538,7 @@ def authenticated(receipt):
 
 @transaction.atomic
 def mark_dispatch(binding, identity, body, receipt):
-    task, account, grant, current, table, rates, model, bound, out, amount = gates(
-        binding, identity, body
-    )
+    task, account, grant, current, quote = gates(binding, identity, body)
     r = authenticated(receipt)
     if (
         r.state != "reserved"
@@ -513,6 +550,11 @@ def mark_dispatch(binding, identity, body, receipt):
             r.pricing_version,
             r.invocation,
             r.sequence,
+            r.parent_invocation,
+            r.role,
+            r.tier,
+            r.root_id,
+            r.attempt,
             r.reserved,
         )
         != (
@@ -520,15 +562,21 @@ def mark_dispatch(binding, identity, body, receipt):
             account.pk,
             grant.pk,
             digest(body),
-            table.version,
+            quote.version,
             identity.invocation,
             identity.sequence,
-            amount,
+            identity.parent,
+            identity.role,
+            identity.tier,
+            binding.root_id,
+            binding.attempt,
+            quote.maximum,
         )
-        or r.rates != rates.model_dump(mode="json")
+        or r.rates != quote.rates.model_dump(mode="json")
     ):
         raise Denied("dispatch_denied")
-    available(task, account, grant, current, identity, amount, exclude=r.pk)
+    available(task, account, grant, current, identity, quote.maximum, exclude=r.pk)
+    quote.check_expiry()
     if not binding.synthetic:
         policy.consumed(grant, "service:gateway", "provider_dispatch")
     r.state, r.dispatched_at = "dispatched", timezone.now()
@@ -558,8 +606,10 @@ def receive(receipt, response_id):
 
 
 @transaction.atomic
-def observe(receipt, response_id, model, raw):
-    r = authenticated(receipt)
+def observe(receipt, response_id, model, raw, service_tier="default"):
+    account, r = lock_account_request(receipt.request_id)
+    if not secrets.compare_digest(r.receipt_key_hash, digest(receipt.key)):
+        raise Denied("receipt_denied")
     if not response_id or response_id != r.provider_response_id or model != r.model:
         raise Denied("response_denied")
     usage = Usage.from_response(raw)
@@ -567,12 +617,32 @@ def observe(receipt, response_id, model, raw):
         raise Denied("usage_missing")
     values = usage.model_dump()
     if r.usage == values and r.observed_at:
-        return
+        return r.state in {"observed", *FINAL}
     if r.state not in {"received", "uncertain"} or r.observed_at:
         raise Denied("response_denied")
     r.usage, r.observed_at = values, timezone.now()
+    details = raw.get("input_tokens_details") or {}
+    unsupported = (
+        service_tier not in (None, "default")
+        or usage.input_tokens + usage.output_tokens > r.short_context
+        or any(
+            details.get(key, 0)
+            for key in (
+                "cache_write_tokens",
+                "cache_creation_input_tokens",
+                "audio_tokens",
+            )
+        )
+    )
+    if unsupported:
+        transition(r, "uncertain", ["usage", "observed_at"])
+        entry(r, "tariff_unknown", r.reserved)
+        account.incident = True
+        account.save(update_fields=["incident"])
+        return False
     transition(r, "observed", ["usage", "observed_at"])
     entry(r, "observed", ZERO)
+    return True
 
 
 def lock_account_request(pk):
@@ -653,7 +723,7 @@ def review_incident(user, account, reference):
     if (
         not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", reference)
         or account.requests.exclude(state__in=["billed", "released"])
-        .filter(cost__gt=F("reserved"))
+        .filter(Q(cost__gt=F("reserved")) | Q(entries__kind="tariff_unknown"))
         .exists()
     ):
         raise Denied("incident_unresolved")

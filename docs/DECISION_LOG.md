@@ -19,3 +19,15 @@
 | Use the real Agents Runner with a mock Responses transport for SDK tests | Tests exercise serialization, tool callbacks, typed output, refusal handling and usage without credentials, sockets or cost. |
 | Record exclusive per-role usage | Planning and synthesis belong to the executive. Adding the three run rows yields the attempt total without charging for children twice. |
 | Keep the 60-second lease | A 45-second execution budget, 50-second soft limit and 55-second hard limit leave room for fenced finalization. The existing outbox recovery remains available. |
+
+## P3 governance and recovery
+
+| Decision | Reason and consequence |
+|---|---|
+| Keep source-backed memory revisions in PostgreSQL | Subject locking, explicit supersession and validity filters preserve history without embeddings. Agent conclusions remain pending until trusted review. |
+| Activate a hashed policy through a scope pointer | Human review and a PostgreSQL update/delete trigger protect activated versions. The global switch fences new dispatch. |
+| Bind approvals to the complete reviewed action | Current policy, expiry, digest and a one-to-one execution row are checked while locked. A synthetic task grant caps its inner calls. A future real approval covers one exact wire body. |
+| Use a provider request row as the reservation | Its dispatch marker survives a worker crash. A separate receipt capability authenticates responses after lease loss. Uniform account locking covers all limits. |
+| Carry unresolved exposure across UTC resets | An open hold remains committed even when the calendar day or month changes. A known overrun blocks new dispatch. |
+| Require reviewed proof for a real input bound | The complete wire digest covers prompt, schema, tools and follow-ups. Standard short-context pricing has a finite local review window. No real authority or certificate is seeded. |
+| Poll the existing outbox and reconcile in one service | Separate heartbeats, bounded batches, generation-aware retries and existing lease fences allow automatic recovery with concurrent replicas. |

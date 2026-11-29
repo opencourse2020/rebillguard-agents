@@ -7,7 +7,7 @@ from uuid import uuid4
 from asgiref.sync import async_to_sync
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
-from django.db import close_old_connections, connections
+from django.db import IntegrityError, close_old_connections, connections
 from django.test import Client, TransactionTestCase
 from django.utils import timezone
 from pydantic import ValidationError
@@ -218,6 +218,8 @@ class PolicyTests(P3Case):
         p = PolicyVersion.objects.get()
         with self.assertRaisesRegex(ValueError, "immutable_policy"):
             p.save()
+        with self.assertRaisesRegex(IntegrityError, "immutable_policy"):
+            PolicyVersion.objects.filter(pk=p.pk).update(rules={})
         guest = get_user_model().objects.create_user("staff", is_staff=True)
         with self.assertRaises(PermissionDenied):
             gov.activate(guest, p)

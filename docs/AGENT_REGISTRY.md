@@ -6,6 +6,9 @@
 | `demo_prospect_review` | 2 / `p2-v1` | Fixture and complexity → classification and 0–100 score | routine | Prospect evidence, qualification score |
 | `demo_quality_review` | 1 / `p2-v1` | Fixture and validated prospect finding → independent verdict | default | Quality fixture |
 | `demo_executive` | 1 / `p2-v1` | Fixture and complexity → delegation plan, then consolidated finding | default | The three local tools and both child roles |
+| `demo_executive` | 2 / `p3-v1` | P2 plan and consolidated finding with verified-memory retrieval | default | Three fixture tools, five scoped memory tools and the original two delegates |
+
+The P3 demonstration explicitly seeds the governed executive. Its tree has an eight-turn cap. The P1 and P2 entry points retain their pinned definitions. The governed provider journals requests under application-generated invocation IDs before any tool follow-up or final output. [Financial governance](FINANCIAL_GOVERNANCE.md)
 
 P1 seed creates the legacy prospect definition. Seed or enqueue with `--role executive` creates the three P2 definitions. Each registration fixes its input and output schemas, enabled status, allowed routes, grants and limits in Python. The worker resolves the stored role and prompt version and checks the stored configuration before use. An existing disabled or inconsistent record prevents execution. The seed command preserves existing records.
 

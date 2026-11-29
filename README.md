@@ -1,6 +1,6 @@
 # RAOS offline agent runtime
 
-Run the P1 prospect fixture or the P2 executive, prospect and quality-review workflow through a Celery worker. PostgreSQL holds the task, run history, audit and delivery state. The worker uses a deterministic fake adapter.
+Run the P1 prospect fixture or the P2 executive, prospect and quality-review workflow through a Celery worker. PostgreSQL holds the task, run history, audit and delivery state. The P1 and P2 worker uses a deterministic fake adapter. P3 adds scoped memory, approvals, budgets and an automatically recovered executive workflow with an in-memory Responses provider. [P3 operator commands](docs/OPERATIONS_RUNBOOK.md)
 
 ## Start the stack
 
