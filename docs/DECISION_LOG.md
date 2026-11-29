@@ -41,3 +41,13 @@
 | Use the installed Responses count contract with a strict field mapping | Evidence binds the full inference digest to the count, model, tariff, margin and expiry. Unknown fields, changed SDK serialization and expired evidence close dispatch. |
 | Keep live count billing unverified | Real counts stay disabled until the applicable terms are independently reviewed. Paid counting would require durable accounting for the count itself. Only deterministic or transport-mocked counting ran in this phase. |
 | Charge count attempts to a durable allowance and retain dispatched inference exposure | Worker death and retries cannot reset the logical task's count, spend or uncertain holds. A verified late receipt can still settle the financial record. |
+
+## P4.1 prospect CRM
+
+| Decision | Reason and consequence |
+|---|---|
+| Preserve source rows and resolve identities conservatively | Strong IDs need a consistent name or alias. Weak matches open review and never merge automatically. One PostgreSQL lock per scope protects deduplication and eligibility against concurrent writes. |
+| Use evidence IDs and deterministic weights | Current independently verified evidence supplies the score. Source, suppression, identity and current operating gates determine eligibility. A separate review job recomputes the assessment before promotion. |
+| Commit CRM phase writes with fenced task finalization | The existing outbox and lease recovery provide idempotent phase execution without a new orchestration engine. |
+| Use a normalized FMCSA file contract and mocked website transport | The agency schema was inaccessible here. The adapter retains unknown statuses and supplies no LTL credit for registration. The public live transport remains disabled. |
+| Record reviewed zero-fee counting separately from activation | The dated official tariff is stored with applicability and expiry. Default policy keeps live count admission disabled. |

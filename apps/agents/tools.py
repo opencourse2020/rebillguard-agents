@@ -10,11 +10,21 @@ from asgiref.sync import sync_to_async
 from pydantic import Field, ValidationError
 
 from apps.core.controls import Denied
+from apps.crm import agent_tools
 from apps.memory import services as memory
 
 from .limits import ExecutionContext, Fault, bounded_json
 from .registry import Schema
-from .roles import EXECUTIVE, PROSPECT, QUALITY, SCOPE, STANDING_REVIEW, STANDING_SCOPE
+from .roles import (
+    COMMERCIAL,
+    COMMERCIAL_SCOPES,
+    EXECUTIVE,
+    PROSPECT,
+    QUALITY,
+    SCOPE,
+    STANDING_REVIEW,
+    STANDING_SCOPE,
+)
 
 
 class ProspectRef(Schema):
@@ -149,6 +159,20 @@ TOOLS["propose_memory_record"] = Tool(
 )
 
 
+for name, (inputs, outputs, handler) in agent_tools.SPECS.items():
+    TOOLS[name] = Tool(
+        name,
+        name.replace("_", " ").capitalize() + " for the current approved CRM task.",
+        inputs,
+        outputs,
+        frozenset(r.key for r in COMMERCIAL.values() if name in r.tools),
+        agent_tools.handler(name, handler),
+        effect="crm",
+        result_bytes=4096,
+        timeout=3,
+    )
+
+
 async def invoke(name: str, arguments, ctx: ExecutionContext):
     spec = TOOLS.get(name)
     if (
@@ -156,8 +180,11 @@ async def invoke(name: str, arguments, ctx: ExecutionContext):
         or name not in ctx.tools
         or ctx.path[-1] not in spec.roles
         or ctx.scope
-        != (STANDING_SCOPE if ctx.path[-1] == STANDING_REVIEW else spec.scope)
-        or spec.effect not in {"local_read", "memory_read", "memory_proposal"}
+        != COMMERCIAL_SCOPES.get(
+            ctx.path[-1],
+            STANDING_SCOPE if ctx.path[-1] == STANDING_REVIEW else spec.scope,
+        )
+        or spec.effect not in {"local_read", "memory_read", "memory_proposal", "crm"}
     ):
         raise Fault("tool_denied")
     ctx.spend("tools")

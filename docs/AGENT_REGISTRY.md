@@ -13,3 +13,15 @@ The P3 demonstration explicitly seeds the governed executive. Its tree has an ei
 P1 seed creates the legacy prospect definition. Seed or enqueue with `--role executive` creates the three P2 definitions. Each registration fixes its input and output schemas, enabled status, allowed routes, grants and limits in Python. The worker resolves the stored role and prompt version and checks the stored configuration before use. An existing disabled or inconsistent record prevents execution. The seed command preserves existing records.
 
 Instructions live in the versioned prompt registry. Each run records the role and definition version, prompt ID, version and SHA-256 of the exact UTF-8 instructions. Change the prompt version when editing instructions. Old P1 results preserve their original metadata. These agents accept a fixed synthetic company, LTL fixture or missing evidence, explicit complexity and demonstration flags. [Runtime](AGENT_RUNTIME.md)
+## P4.1 roles
+
+All four role definitions use version 1 and prompt version `p41-v1`. The `_synthetic` and `_public` suffixes bind the exact role key to the trusted scope. A phase must correspond to its approved research job. Synthetic roles use a local fake or a synthetic standing mandate with an in-memory transport. Public roles use local tools and already recorded evidence. The release disables governed public dispatch.
+
+| Role key stem | Route | Responsibility |
+|---|---|---|
+| `market_intelligence` | Default | Bounded segment hypotheses, candidate statistics and scoped commercial memory |
+| `prospecting` | Routine, default only for authorized complexity | Evidence gaps, duplicate signals and scoped research proposals |
+| `prospect_qualification` | Routine | Interpret deterministic scoring and disclose blockers |
+| `prospect_verification` | Default | Independently review provenance, freshness, duplicate status and suppression |
+
+No commercial role can grant financial authority, modify the business objective, send an email or trigger a campaign. [Prospecting workflow](PROSPECTING_WORKFLOW.md)

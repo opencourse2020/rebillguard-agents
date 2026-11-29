@@ -3,8 +3,9 @@
 from dataclasses import dataclass
 
 from apps.core.controls import Denied
+from apps.crm.models import Scope
 
-from .roles import STANDING, STANDING_SCOPE, Role, resolve
+from .roles import COMMERCIAL, STANDING, STANDING_SCOPE, Role, resolve
 
 
 @dataclass(frozen=True)
@@ -26,7 +27,19 @@ STANDING_WORKFLOWS = {
 }
 
 
-def eligible(task):
+STANDING_WORKFLOWS.update(
+    {
+        (role.key, role.prompt.version): Workflow(
+            role,
+            scope,
+            "synthetic" if scope == Scope.SYNTHETIC else "approved_public_business",
+        )
+        for (scope, _phase), role in COMMERCIAL.items()
+    }
+)
+
+
+def eligible(task, *, assigned=True):
     workflow = STANDING_WORKFLOWS.get((task.task_type, task.agent.prompt_version))
     if (
         not workflow
@@ -34,5 +47,14 @@ def eligible(task):
         or resolve(task.agent) != workflow.root
     ):
         raise Denied("workflow_denied")
-    workflow.root.input_schema.model_validate(task.payload)
+    data = workflow.root.input_schema.model_validate(task.payload)
+    if assigned and workflow.scope in Scope.values:
+        from apps.crm.workflow import job_for
+
+        job = job_for(task)
+        if (
+            COMMERCIAL[(workflow.scope, job.phase)] != workflow.root
+            or data.phase != job.phase
+        ):
+            raise Denied("workflow_denied")
     return workflow
