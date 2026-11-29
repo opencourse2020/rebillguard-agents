@@ -31,3 +31,13 @@
 | Carry unresolved exposure across UTC resets | An open hold remains committed even when the calendar day or month changes. A known overrun blocks new dispatch. |
 | Require reviewed proof for a real input bound | The complete wire digest covers prompt, schema, tools and follow-ups. Standard short-context pricing has a finite local review window. No real authority or certificate is seeded. |
 | Poll the existing outbox and reconcile in one service | Separate heartbeats, bounded batches, generation-aware retries and existing lease fences allow automatic recovery with concurrent replicas. |
+
+## P3.1 standing authorization
+
+| Decision | Reason and consequence |
+|---|---|
+| Pin each eligible task to an owner-approved mandate revision | Only trusted code registers a workflow and its data class. Explicit replacement or revocation preserves the history and closes the old revision to further dispatch. |
+| Bind each standing request to an independent decision and reservation | A single mandate can serve several tasks. The account lock serializes both authorization modes against the same real funds, while the P3 individual smoke retains its separate USD 0.25 ceiling. |
+| Use the installed Responses count contract with a strict field mapping | Evidence binds the full inference digest to the count, model, tariff, margin and expiry. Unknown fields, changed SDK serialization and expired evidence close dispatch. |
+| Keep live count billing unverified | Real counts stay disabled until the applicable terms are independently reviewed. Paid counting would require durable accounting for the count itself. Only deterministic or transport-mocked counting ran in this phase. |
+| Charge count attempts to a durable allowance and retain dispatched inference exposure | Worker death and retries cannot reset the logical task's count, spend or uncertain holds. A verified late receipt can still settle the financial record. |

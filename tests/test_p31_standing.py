@@ -330,6 +330,14 @@ class CountTests(StandingCase):
         ):
             f.reserve(b, i, w, evidence_id=e)
 
+    def test_certified_input_exceeds_mandate_ceiling(self):
+        b = self.bind(self.mandate(max_input=32))
+        i, w, e = self.counted(b)
+        with self.assertRaisesRegex(Denied, "mandate_input_limit"):
+            f.reserve(b, i, w, evidence_id=e)
+        self.assertTrue(TokenCountEvidence.objects.filter(pk=e).exists())
+        self.assertFalse(ProviderRequest.objects.exists())
+
     def test_endpoint_fees_pricing_and_bounded_count_rate(self):
         b = self.bind(self.mandate(destinations=[mandates.INFERENCE]))
         with self.assertRaisesRegex(Denied, "endpoint_denied"):

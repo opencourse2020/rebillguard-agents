@@ -358,7 +358,8 @@ def lock_context(binding, identity, body):
         outcome="running",
     ).first()
     spec = REGISTERED.get((task.task_type, task.agent.prompt_version))
-    expected = eligible(task).root if binding.standing else GOVERNED
+    workflow = eligible(task) if binding.standing else None
+    expected = workflow.root if workflow else GOVERNED
     if not root or spec != expected or identity.sequence < 1:
         raise Denied("invalid_binding")
     if identity.invocation == root.pk:
@@ -369,7 +370,12 @@ def lock_context(binding, identity, body):
             raise Denied("invalid_binding")
         from apps.agents.roles import CURRENT
 
-        spec = CURRENT[identity.role]
+        if workflow:
+            spec = next((r for r in workflow.delegates if r.key == identity.role), None)
+            if not spec:
+                raise Denied("invalid_binding")
+        else:
+            spec = CURRENT[identity.role]
     if binding.standing:
         from apps.agents.routing import route
 

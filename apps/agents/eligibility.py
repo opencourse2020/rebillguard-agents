@@ -12,6 +12,11 @@ class Workflow:
     root: Role
     scope: str
     classification: str
+    delegates: tuple[Role, ...] = ()
+
+    @property
+    def roles(self):
+        return (self.root, *self.delegates)
 
 
 STANDING_WORKFLOWS = {
