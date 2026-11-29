@@ -58,6 +58,9 @@ class OpenAIProvider(BoundedProvider):
     def __init__(self, respond: Responder):
         self.respond = respond
 
+    async def wire_request(self, body, request, ctx):
+        return await self.respond(body)
+
     async def generate(self, request, ctx, observed):
         if "OPENAI_CUSTOM_HEADERS" in os.environ:
             raise Fault("unsafe_configuration")
@@ -81,7 +84,7 @@ class OpenAIProvider(BoundedProvider):
                 ctx.spend("turns")
                 try:
                     async with asyncio.timeout(min(15, ctx.seconds_left())):
-                        status, raw = await self.respond(body)
+                        status, raw = await self.wire_request(body, request, ctx)
                 except (Exception, asyncio.CancelledError):
                     observed.usage = observed.usage.plus(Usage(requests=1))
                     raise

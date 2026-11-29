@@ -1,4 +1,4 @@
-name: RAOS foundation and runtime
+name: RAOS foundation, runtime and governance
 on:
   push:
     branches: [main, p1/local-foundation, "agent/**"]
@@ -27,6 +27,7 @@ jobs:
           docker compose exec -T app python manage.py test --settings=config.test_settings
           python3 tests/compose_smoke.py
           python3 tests/runtime_smoke.py
+          python3 tests/p3_smoke.py
       - if: failure()
         run: docker compose logs --tail 100
       - if: always()

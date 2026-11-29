@@ -45,6 +45,8 @@ def wait_success(key):
 
 
 def main():
+    # The P1 manual-publisher outage check owns dispatch until its full-stack restart.
+    compose("stop", "watchdog")
     key = "smoke-" + uuid.uuid4().hex
     args = ["--key", key, "--transient-failures", "1", "--propose-email"]
     identity = demo("enqueue", *args).stdout.strip()

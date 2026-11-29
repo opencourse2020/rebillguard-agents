@@ -6,7 +6,11 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Literal
 
+from asgiref.sync import sync_to_async
 from pydantic import Field, ValidationError
+
+from apps.core.controls import Denied
+from apps.memory import services as memory
 
 from .limits import ExecutionContext, Fault, bounded_json
 from .registry import Schema
@@ -99,6 +103,52 @@ TOOLS = {
 }
 
 
+def memory_reader(**filters):
+    async def read(args, ctx):
+        return await sync_to_async(memory.retrieve)(ctx.scope, args, **filters)
+
+    return read
+
+
+async def stage_memory(args, ctx):
+    if args.kind == "approved_decision":
+        raise Fault("tool_denied")
+    await sync_to_async(memory.check_evidence)(ctx.scope, args.evidence)
+    ctx.memory_proposals.append(args)
+    return memory.Proposed(accepted_for_review=True)
+
+
+for name, filters in {
+    "retrieve_memory": {},
+    "retrieve_verified_facts": {"kind": "fact", "verified": True},
+    "retrieve_previous_decisions": {
+        "category": "decision",
+        "kind": "approved_decision",
+        "verified": True,
+    },
+    "retrieve_experiment_history": {"category": "experiment"},
+}.items():
+    TOOLS[name] = Tool(
+        name,
+        "Read bounded, untrusted synthetic memory in the execution scope.",
+        memory.Query,
+        memory.Hits,
+        frozenset({EXECUTIVE}),
+        memory_reader(**filters),
+        effect="memory_read",
+        result_bytes=4096,
+    )
+TOOLS["propose_memory_record"] = Tool(
+    "propose_memory_record",
+    "Propose a source-backed unverified memory for review.",
+    memory.Claim,
+    memory.Proposed,
+    frozenset({EXECUTIVE}),
+    stage_memory,
+    effect="memory_proposal",
+)
+
+
 async def invoke(name: str, arguments, ctx: ExecutionContext):
     spec = TOOLS.get(name)
     if (
@@ -106,7 +156,7 @@ async def invoke(name: str, arguments, ctx: ExecutionContext):
         or name not in ctx.tools
         or ctx.path[-1] not in spec.roles
         or ctx.scope != spec.scope
-        or spec.effect != "local_read"
+        or spec.effect not in {"local_read", "memory_read", "memory_proposal"}
     ):
         raise Fault("tool_denied")
     ctx.spend("tools")
@@ -118,17 +168,25 @@ async def invoke(name: str, arguments, ctx: ExecutionContext):
         else:
             bounded_json(arguments, ctx.limits.input_bytes, "input_limit")
             args = spec.input_schema.model_validate(arguments)
-        if args.reference not in ctx.evidence:
+        if spec.effect == "local_read" and args.reference not in ctx.evidence:
             raise Fault("evidence_denied")
         end = min(ctx.deadline, time.monotonic() + spec.timeout)
         async with asyncio.timeout(max(0, end - time.monotonic())):
-            result = spec.output_schema.model_validate(await spec.handler(args))
+            result = spec.output_schema.model_validate(
+                await (
+                    spec.handler(args)
+                    if spec.effect == "local_read"
+                    else spec.handler(args, ctx)
+                )
+            )
         if time.monotonic() >= end:
             raise Fault("timeout")
         bounded_json(
             result, min(spec.result_bytes, ctx.limits.output_bytes), "output_limit"
         )
         return result
+    except Denied:
+        raise Fault("evidence_denied") from None
     except ValidationError:
         raise Fault("invalid_tool_data") from None
     except TimeoutError:

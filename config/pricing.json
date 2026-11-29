@@ -1,10 +1,13 @@
 {
-  "version": "design-short-context-2026-11-29",
+  "version": "standard-text-2026-11-29",
   "effective_from": "2026-11-29",
+  "verified_at": "2026-11-29",
+  "review_until": "2026-12-29",
+  "short_context": 16384,
   "usd_per_tokens": 1000000,
   "models": {
-    "gpt-6-luna": {"input": "0.10", "output": "0.50"},
-    "gpt-6.2-sol": {"input": "2", "output": "10"},
-    "gpt-6.2-astra": {"input": "8", "output": "40"}
+    "gpt-6-luna": {"input": "0.10", "output": "0.50", "cached": "0.01"},
+    "gpt-6.2-sol": {"input": "2", "output": "10", "cached": "0.10"},
+    "gpt-6.2-astra": {"input": "8", "output": "40", "cached": "0.40"}
   }
 }

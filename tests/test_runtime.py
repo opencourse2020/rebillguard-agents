@@ -254,6 +254,12 @@ class UsageTests(SimpleTestCase):
             estimate("fake", "fake-local", Usage())[:2], ("free", Decimal(0))
         )
 
+    @override_settings(
+        RAOS_PRICING={
+            **settings.RAOS_PRICING,
+            "models": {"gpt-6-luna": {"input": "0.10", "output": "0.50"}},
+        }
+    )
     def test_missing_is_unknown(self):
         zero = Usage.zero()
         self.assertEqual(estimate("openai_mock", "gpt-6-luna", zero)[1], 0)

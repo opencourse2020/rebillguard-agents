@@ -66,6 +66,9 @@ class PriceTable(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     version: str
     effective_from: date
+    verified_at: date | None = None
+    review_until: date | None = None
+    short_context: int | None = None
     usd_per_tokens: int = Field(gt=0)
     models: dict[str, Rates]
 

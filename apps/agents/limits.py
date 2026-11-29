@@ -92,6 +92,8 @@ class ExecutionContext:
     deadline: float  # Absolute monotonic time, clipped to the task and lease deadlines.
     allowances: tuple[Allowance, ...] = field(repr=False)
 
+    memory_proposals: list = field(default_factory=list, repr=False)
+
     @property
     def depth(self):
         return len(self.path) - 1

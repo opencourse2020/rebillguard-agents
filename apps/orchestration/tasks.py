@@ -1,13 +1,13 @@
-import asyncio
 import time
 from datetime import timedelta
 
+from asgiref.sync import async_to_sync
 from billiard.exceptions import SoftTimeLimitExceeded
 from django.utils import timezone
 
 from apps.agents.limits import Fault
 from apps.agents.models import AgentDefinition
-from apps.agents.roles import CURRENT, resolve
+from apps.agents.roles import CURRENT, GOVERNED, resolve
 from apps.agents.runtime import Runtime
 from config.celery import app
 
@@ -32,17 +32,41 @@ def execute(task_id):
         if task.deadline:
             end = min(end, task.deadline)
         root_id = task.runs.get(attempt=task.attempts, parent__isnull=True).id
-        records = asyncio.run(
-            Runtime(definitions).execute(
-                role,
-                task.payload,
-                task_id=task.id,
-                attempt=task.attempts,
-                correlation_id=task.correlation_id,
-                scope=task.scope,
-                deadline=time.monotonic() + (end - timezone.now()).total_seconds(),
-                root_id=root_id,
+        provider = None
+        if role == GOVERNED:
+            from django.conf import settings
+
+            from apps.agents.governed_provider import GovernedProvider
+            from apps.finance.services import Binding
+            from workflows.p3_provider_fixture import respond
+
+            # A synthetic grant can never select a real adapter. Live requires an independent real approval.
+            real = (
+                settings.RAOS_LIVE
+                and task.actionproposal_set.filter(
+                    synthetic=False, action="provider.responses", state="approved"
+                ).exists()
             )
+            provider = GovernedProvider(
+                Binding(
+                    task.id,
+                    task.attempts,
+                    root_id,
+                    task.lease_token,
+                    synthetic=not real,
+                ),
+                fixture=None if real else respond,
+            )
+        # Return thread-sensitive ORM work to this synchronous worker connection.
+        records = async_to_sync(Runtime(definitions, provider).execute)(
+            role,
+            task.payload,
+            task_id=task.id,
+            attempt=task.attempts,
+            correlation_id=task.correlation_id,
+            scope=task.scope,
+            deadline=time.monotonic() + (end - timezone.now()).total_seconds(),
+            root_id=root_id,
         )
         finish(task.id, task.lease_token, records=records)
     except SoftTimeLimitExceeded:

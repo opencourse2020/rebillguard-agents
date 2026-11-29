@@ -35,9 +35,9 @@ def reserve():
     return event
 
 
-def dispatch():
+def dispatch(limit=100):
     sent = 0
-    while event := reserve():
+    while sent < limit and (event := reserve()):
         owned = OutboxEvent.objects.filter(
             pk=event.id, state="sending", lease_token=event.lease_token
         )
@@ -53,6 +53,12 @@ def dispatch():
                 + timedelta(seconds=min(30, 2 ** min(event.attempts, 5))),
             )
             return sent, False
-        owned.update(state="sent", lease_token=None, lease_until=None, error_code="")
+        owned.update(
+            state="sent",
+            sent_at=timezone.now(),
+            lease_token=None,
+            lease_until=None,
+            error_code="",
+        )
         sent += 1
     return sent, True

@@ -30,6 +30,9 @@ class AgentExecutionRequest:
     # Only application-validated child findings cross this boundary.
     findings: dict[str, dict] = field(default_factory=dict)
 
+    invocation: UUID | None = None
+    parent: UUID | None = None
+
     def model_input(self, task_id):
         return {
             "task_id": str(task_id),

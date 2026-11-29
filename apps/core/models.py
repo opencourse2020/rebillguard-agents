@@ -20,8 +20,18 @@ class BusinessObjective(Entity):
     period_start = models.DateField(null=True)
     period_end = models.DateField(null=True)
     status = models.CharField(
-        max_length=20, choices=[("unconfirmed", "Unconfirmed")], default="unconfirmed"
+        max_length=20,
+        choices=[("unconfirmed", "Unconfirmed"), ("confirmed", "Owner confirmed")],
+        default="unconfirmed",
     )
+    first_review_price = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    subsequent_review_price = models.DecimalField(
+        max_digits=12, decimal_places=2, default=99
+    )
+    collected_revenue = models.DecimalField(max_digits=12, decimal_places=2, null=True)
+    existing_expenses = models.DecimalField(max_digits=12, decimal_places=2, null=True)
+    confirmed_by = models.CharField(max_length=64, blank=True)
+    confirmed_at = models.DateTimeField(null=True)
     version = models.PositiveIntegerField(default=1)
 
 

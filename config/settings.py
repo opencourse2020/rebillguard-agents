@@ -14,12 +14,21 @@ def enforce_mode():
         "RAOS_MODE": "dry_run",
         "RAOS_EXTERNAL_ACTIONS": "disabled",
     }
+    if (
+        os.getenv("RAOS_MODE") == "live_authorized"
+        and os.getenv("RAOS_PROVIDER") == "openai_controlled"
+    ):
+        expected.update(RAOS_MODE="live_authorized", RAOS_PROVIDER="openai_controlled")
     for name, value in expected.items():
         if os.getenv(name, value) != value:
             raise ImproperlyConfigured(f"Unsafe offline setting: {name}")
 
 
 enforce_mode()
+RAOS_LIVE = (
+    os.getenv("RAOS_MODE") == "live_authorized"
+    and os.getenv("RAOS_PROVIDER") == "openai_controlled"
+)
 MODEL_ALIASES = {
     alias: os.getenv(f"RAOS_MODEL_{alias.upper()}", default)
     for alias, default in {
@@ -40,6 +49,9 @@ MODEL_EFFORTS = {
         }.items()
     },
 }
+RAOS_RECOVERY_GRACE = max(2, min(3600, int(os.getenv("RAOS_RECOVERY_GRACE", "20"))))
+RAOS_RECOVERY_GENERATIONS = 3
+RAOS_FINANCIAL_GRACE = max(60, min(3600, int(os.getenv("RAOS_FINANCIAL_GRACE", "90"))))
 RAOS_PRICING = json.loads(Path(__file__).with_name("pricing.json").read_text())
 # Keep provider traces and diagnostic payloads out of application logs, including on errors.
 LOGGING = {
@@ -61,7 +73,14 @@ TIME_ZONE = "UTC"
 INSTALLED_APPS = [
     "django.contrib." + name
     for name in ("auth", "contenttypes", "sessions", "messages", "staticfiles", "admin")
-] + ["apps.core", "apps.agents", "apps.orchestration"]
+] + [
+    "apps.core",
+    "apps.agents",
+    "apps.orchestration",
+    "apps.memory",
+    "apps.governance",
+    "apps.finance",
+]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
