@@ -132,7 +132,7 @@ def activate(
 ):
     from .services import owner_balance
 
-    current = policy.active(account.scope, account.synthetic)
+    current = policy.active(policy_version.scope, account.synthetic)
     objective = (
         None
         if account.synthetic
@@ -143,9 +143,13 @@ def activate(
     account = BudgetAccount.objects.select_for_update().get(pk=account.pk)
     actor = owner(user, account)
     now = timezone.now()
-    data = Terms.model_validate(terms)
+    data = Terms.model_validate(
+        terms.model_dump() if isinstance(terms, Terms) else terms
+    )
     workflows = {
-        w.root.key: w for w in STANDING_WORKFLOWS.values() if w.scope == account.scope
+        w.root.key: w
+        for w in STANDING_WORKFLOWS.values()
+        if w.scope == policy_version.scope
     }
     if (
         set(data.workflows) - workflows.keys()
@@ -158,6 +162,7 @@ def activate(
         raise Denied("workflow_denied")
     if (
         not current
+        or (account.synthetic and account.scope != current.scope)
         or current.pk != policy_version.pk
         or not all(permits(current, e) for e in (COUNT, INFERENCE))
         or not account.active
@@ -222,7 +227,7 @@ def revoke(user, mandate):
 def assign(mandate, definition, key, payload):
     task = enqueue(definition, key, payload)
     eligible(task)
-    if mandate.account.scope != task.scope:
+    if mandate.policy.scope != task.scope:
         raise Denied("scope_denied")
     assignment, _ = MandateTask.objects.get_or_create(
         task=task, defaults={"mandate": mandate}

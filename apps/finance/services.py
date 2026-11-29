@@ -370,6 +370,15 @@ def lock_context(binding, identity, body):
         from apps.agents.roles import CURRENT
 
         spec = CURRENT[identity.role]
+    if binding.standing:
+        from apps.agents.routing import route
+
+        if (
+            root.role != expected.key
+            or root.definition_version != expected.version
+            or route(spec, task.payload["complexity"]).alias != identity.tier
+        ):
+            raise Denied("standing_route_denied")
     policy.running()
     current = policy.active(task.scope, binding.synthetic)
     objective = None
@@ -379,10 +388,21 @@ def lock_context(binding, identity, body):
             .filter(key="original-target")
             .first()
         )
+    allocation = {"scope": task.scope}
+    if binding.standing:
+        from .models import MandateTask
+
+        allocation = {
+            "pk": MandateTask.objects.filter(
+                task=task, mandate__policy__scope=task.scope
+            )
+            .values_list("mandate__account_id", flat=True)
+            .first()
+        }
     account = (
         BudgetAccount.objects.select_for_update()
         .filter(
-            scope=task.scope,
+            **allocation,
             synthetic=binding.synthetic,
             active=True,
             incident=False,
@@ -574,6 +594,25 @@ def available(context, authority, identity, *, exclude=None):
         and rows.filter(task=task, tier="escalation").exclude(state="released").exists()
     ):
         raise Denied("premium_limit")
+
+
+def audit_standing_denial(binding, wire, code):
+    from .models import MandateTask
+
+    assignment = (
+        MandateTask.objects.select_related("task", "mandate")
+        .filter(task_id=binding.task_id)
+        .first()
+    )
+    if assignment:
+        event(
+            assignment.task,
+            "standing_request_denied",
+            wire_digest=digest(wire),
+            mandate=str(assignment.mandate_id),
+            version=assignment.mandate.version,
+            code=code,
+        )
 
 
 def entry(r, kind, amount, actor="service:gateway", reference=""):
@@ -794,6 +833,12 @@ def settle(pk):
     r.settled_at = timezone.now()
     transition(r, "estimated", ["cost", "settled_at"])
     entry(r, "estimated", r.cost)
+    if r.standing_decision_id and (
+        u.input_tokens > r.max_input or u.output_tokens > r.max_output
+    ):
+        account.incident = True
+        account.save(update_fields=["incident"])
+        entry(r, "bound_violation", r.cost)
     overrun(account, r)
     return r.cost
 
@@ -841,7 +886,10 @@ def review_incident(user, account, reference):
     if (
         not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", reference)
         or account.requests.exclude(state__in=["billed", "released"])
-        .filter(Q(cost__gt=F("reserved")) | Q(entries__kind="tariff_unknown"))
+        .filter(
+            Q(cost__gt=F("reserved"))
+            | Q(entries__kind__in=["tariff_unknown", "bound_violation"])
+        )
         .exists()
     ):
         raise Denied("incident_unresolved")

@@ -36,7 +36,7 @@ async def respond(body, request, ctx):
             if plan
             else {
                 "reference": "fixture:ltl"
-                if request.role.key == PROSPECT
+                if tool == "qualification_score"
                 else "fixture:qa"
             }
         )

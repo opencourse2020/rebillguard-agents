@@ -45,7 +45,7 @@ class GovernedProvider(OpenAIProvider):
             request.role.key,
             request.route.alias,
         )
-        wire = {**body, "service_tier": "default"}
+        wire = {"service_tier": "default", **body}
         db = sync_to_async
         try:
             evidence_id = None
@@ -56,7 +56,9 @@ class GovernedProvider(OpenAIProvider):
             receipt = await db(finance.reserve)(
                 self.binding, identity, wire, evidence_id=evidence_id
             )
-        except Denied:
+        except Denied as exc:
+            if self.binding.standing:
+                await db(finance.audit_standing_denial)(self.binding, wire, str(exc))
             raise Fault("policy_blocked") from None
         try:
             # Resolve a credential only after an authorized reservation. Secret failure is pre-dispatch.
@@ -87,8 +89,10 @@ class GovernedProvider(OpenAIProvider):
                 raise Denied("unsupported_usage")
             await db(finance.settle)(receipt.request_id)
             return status, raw
-        except Denied:
+        except Denied as exc:
             await db(finance.interrupted)(receipt.request_id)
+            if self.binding.standing:
+                await db(finance.audit_standing_denial)(self.binding, wire, str(exc))
             raise Fault("policy_blocked") from None
         except BaseException:
             # A killed process may never reach this block. The watchdog repeats it from durable state.
