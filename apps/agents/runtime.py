@@ -28,6 +28,7 @@ class Invocation:
     output: Envelope | None = None
     started_at: float = field(default_factory=time.time)
     finished_at: float | None = None
+    memory_proposals: list = field(default_factory=list)
 
 
 class Runtime:
@@ -72,6 +73,7 @@ class Runtime:
                 (Allowance(role.limits),),
             )
             await self._run(root, data, ctx, {}, records)
+            root.memory_proposals.extend(ctx.memory_proposals)
         except (Fault, ValidationError) as exc:
             root.status = root.error_code = (
                 exc.code if isinstance(exc, Fault) else "invalid_input"
@@ -90,6 +92,8 @@ class Runtime:
             ctx.limits,
             ctx.correlation_id,
             dict(findings),
+            record.id,
+            record.parent,
         )
         result = await self.provider.execute(request, ctx)
         different_models = (

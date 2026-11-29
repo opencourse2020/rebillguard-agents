@@ -1,5 +1,5 @@
 x-runtime: &runtime
-  image: raos-p2:local
+  image: raos-p3:local
   env_file: .env
   environment:
     PGHOST: db
@@ -48,6 +48,12 @@ services:
       interval: 5s
       timeout: 8s
       retries: 20
+  watchdog:
+    <<: *runtime
+    command: python manage.py watchdog
+    restart: unless-stopped
+    depends_on:
+      migrate: {condition: service_completed_successfully}
   worker:
     <<: *runtime
     command: celery -A config.celery worker -l WARNING --concurrency=2 --without-gossip --without-mingle

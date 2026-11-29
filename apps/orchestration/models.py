@@ -32,6 +32,7 @@ class AgentTask(Entity):
     due = models.DateTimeField(default=timezone.now)
     lease_token = models.UUIDField(null=True)
     lease_until = models.DateTimeField(null=True, db_index=True)
+    recovery_generation = models.PositiveSmallIntegerField(default=0)
     correlation_id = models.UUIDField(default=uuid.uuid4, db_index=True)
 
     class Meta:
@@ -91,6 +92,8 @@ class AgentRun(Entity):
 
 class OutboxEvent(Entity):
     task = models.ForeignKey(AgentTask, on_delete=models.PROTECT, related_name="events")
+    generation = models.PositiveSmallIntegerField(default=0)
+    sent_at = models.DateTimeField(null=True)
     topic = models.CharField(max_length=48, default="task.execute")
     schema_version = models.PositiveSmallIntegerField(default=1)
     payload = models.JSONField()
@@ -106,3 +109,8 @@ class OutboxEvent(Entity):
         db_index=True,
     )
     error_code = models.CharField(max_length=32, blank=True)
+
+
+class ServicePulse(models.Model):
+    component = models.CharField(primary_key=True, max_length=16)
+    last_success = models.DateTimeField(null=True)

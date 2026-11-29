@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from apps.agents.limits import Fault
 from apps.agents.models import AgentDefinition
-from apps.agents.roles import CURRENT, resolve
+from apps.agents.roles import CURRENT, GOVERNED, resolve
 from apps.agents.runtime import Runtime
 from config.celery import app
 
@@ -32,8 +32,33 @@ def execute(task_id):
         if task.deadline:
             end = min(end, task.deadline)
         root_id = task.runs.get(attempt=task.attempts, parent__isnull=True).id
+        provider = None
+        if role == GOVERNED:
+            from django.conf import settings
+
+            from apps.agents.governed_provider import GovernedProvider
+            from apps.finance.services import Binding
+            from workflows.p3_provider_fixture import respond
+
+            # A synthetic grant can never select a real adapter. Live requires an independent real approval.
+            real = (
+                settings.RAOS_LIVE
+                and task.actionproposal_set.filter(
+                    synthetic=False, action="provider.responses", state="approved"
+                ).exists()
+            )
+            provider = GovernedProvider(
+                Binding(
+                    task.id,
+                    task.attempts,
+                    root_id,
+                    task.lease_token,
+                    synthetic=not real,
+                ),
+                fixture=None if real else respond,
+            )
         records = asyncio.run(
-            Runtime(definitions).execute(
+            Runtime(definitions, provider).execute(
                 role,
                 task.payload,
                 task_id=task.id,

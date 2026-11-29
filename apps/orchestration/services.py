@@ -43,6 +43,7 @@ def schedule(task):
     OutboxEvent.objects.create(
         task=task,
         correlation_id=task.correlation_id,
+        generation=task.recovery_generation,
         payload={"task_id": str(task.id)},
         due=task.due,
     )
@@ -151,8 +152,22 @@ def close_attempt(task, outcome, code="", result=None, status=None):
     audit(task, task.state, attempt=task.attempts, code=code)
 
 
-def record_proposals(task, envelope):
+def record_proposals(task, envelope, run=None):
+    from apps.governance.services import propose
+
     for proposal in envelope.proposed_actions:
+        if run is None:
+            run = task.runs.get(attempt=task.attempts, parent=None)
+        propose(
+            task,
+            proposal.action_type.value,
+            {"target": proposal.target},
+            key=f"{run.pk}-{proposal.action_type.value}",
+            proposer="agent:" + run.role,
+            reason="runtime_proposal",
+            run=run,
+            evidence=envelope.evidence_refs,
+        )
         audit(
             task,
             "action_" + decision(proposal.action_type),
@@ -201,8 +216,14 @@ def persist_records(task, records):
         row.outcome = "failed" if row.error_code else "succeeded"
         if record.output:
             row.result = record.output.model_dump(mode="json")
-            record_proposals(task, record.output)
         row.save()
+        if record.output:
+            record_proposals(task, record.output, row)
+        if not records[0].error_code:
+            from apps.memory.services import write
+
+            for proposal in record.memory_proposals:
+                write(task.scope, proposal, task=task, invocation=record.id)
         if record.parent:
             audit(
                 task,
