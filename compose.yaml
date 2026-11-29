@@ -1,0 +1,60 @@
+x-runtime: &runtime
+  image: raos-p1:local
+  env_file: .env
+  environment:
+    PGHOST: db
+    REDIS_URL: redis://redis:6379/0
+  networks: [local]
+services:
+  db:
+    image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+    environment:
+      POSTGRES_USER: raos
+      POSTGRES_DB: raos
+      POSTGRES_PASSWORD: ${PGPASSWORD:?copy .env.example to .env}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [local]
+    healthcheck:
+      test: [CMD, pg_isready, -U, raos, -d, raos]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    command: redis-server --appendonly yes
+    volumes: [broker:/data]
+    networks: [local]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  migrate:
+    <<: *runtime
+    build: .
+    command: python manage.py migrate --noinput
+    depends_on:
+      db: {condition: service_healthy}
+  app:
+    <<: *runtime
+    command: python manage.py runserver 0.0.0.0:8000 --noreload
+    ports: ["127.0.0.1:8787:8000"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready/',timeout=6)"]
+      interval: 5s
+      timeout: 8s
+      retries: 20
+  worker:
+    <<: *runtime
+    command: celery -A config.celery worker -l WARNING --concurrency=2 --without-gossip --without-mingle
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+networks:
+  local: {internal: true}
+volumes:
+  pgdata:
+  broker:

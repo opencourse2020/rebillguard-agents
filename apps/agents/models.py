@@ -1,6 +1,7 @@
 from django.db import models
 from apps.core.models import Entity
 
+
 class AgentDefinition(Entity):
     role = models.SlugField()
     prompt_version = models.CharField(max_length=32)
@@ -8,5 +9,10 @@ class AgentDefinition(Entity):
     model_alias = models.CharField(max_length=24, default="fake")
     tool_allowlist = models.JSONField(default=list)
     limits = models.JSONField(default=dict)
+
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["role","prompt_version"],name="unique_agent_version")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["role", "prompt_version"], name="unique_agent_version"
+            )
+        ]
