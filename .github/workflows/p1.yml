@@ -1,0 +1,32 @@
+name: P1 foundation
+on:
+  push:
+    branches: [p1/local-foundation]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  foundation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start PostgreSQL, Redis, app and worker
+        run: |
+          cp .env.example .env
+          docker compose build migrate
+          docker compose up -d --wait
+      - name: Validate foundation
+        run: |
+          docker compose exec -T app ruff check --no-cache .
+          docker compose exec -T app ruff format --check .
+          docker compose exec -T app python manage.py check
+          docker compose exec -T app python manage.py makemigrations --check --dry-run
+          docker compose exec -T app python manage.py migrate --check
+          docker compose exec -T app python manage.py test --settings=config.test_settings
+          python3 tests/compose_smoke.py
+      - if: failure()
+        run: docker compose logs --tail 100
+      - if: always()
+        run: docker compose down

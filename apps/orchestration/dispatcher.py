@@ -1,10 +1,12 @@
 import uuid
 from datetime import timedelta
+
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from kombu.exceptions import OperationalError
 from redis.exceptions import RedisError
+
 from .models import OutboxEvent
 from .services import LEASE
 from .tasks import execute

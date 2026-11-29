@@ -3,6 +3,6 @@ WORKDIR /app
 COPY requirements.txt .
 RUN --mount=type=secret,id=ca,target=/run/secrets/ca if [ -f /run/secrets/ca ]; then export PIP_CERT=/run/secrets/ca; fi; pip install --no-cache-dir --require-hashes -r requirements.txt
 RUN useradd --create-home raos
-COPY . .
+COPY --chmod=u=rwX,go=rX . .
 USER raos
 ENV PYTHONDONTWRITEBYTECODE=1

@@ -1,6 +1,8 @@
 from pydantic import ValidationError
-from config.celery import app
+
 from apps.agents.registry import SyntheticInput, TransientFailure, classify
+from config.celery import app
+
 from .services import claim, finish
 
 

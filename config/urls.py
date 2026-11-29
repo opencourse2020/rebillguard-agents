@@ -1,8 +1,8 @@
+from django.conf import settings
 from django.contrib import admin
-from django.db import connection, DatabaseError
+from django.db import DatabaseError, connection
 from django.http import JsonResponse
 from django.urls import path
-from django.conf import settings
 from redis import Redis, RedisError
 
 

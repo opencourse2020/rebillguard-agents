@@ -1,6 +1,8 @@
 from django.contrib import admin
+
 from apps.core.models import AuditEvent
-from .models import AgentTask, AgentRun, OutboxEvent
+
+from .models import AgentRun, AgentTask, OutboxEvent
 
 
 class Inspection(admin.ModelAdmin):

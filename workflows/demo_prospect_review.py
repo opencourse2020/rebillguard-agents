@@ -1,6 +1,7 @@
 from django.db import transaction
-from apps.core.models import BusinessObjective
+
 from apps.agents.models import AgentDefinition
+from apps.core.models import BusinessObjective
 
 ROLE = "demo_prospect_review"
 

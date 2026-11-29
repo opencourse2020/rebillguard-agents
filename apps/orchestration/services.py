@@ -6,9 +6,11 @@ from datetime import timedelta
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
+
 from apps.agents.registry import SyntheticInput
 from apps.core.models import AuditEvent
 from workflows.demo_prospect_review import ROLE
+
 from .models import AgentRun, AgentTask, OutboxEvent, State
 
 MAX_ATTEMPTS = 3
