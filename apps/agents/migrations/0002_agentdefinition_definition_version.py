@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('agents', '0001_initial'),
+        ("agents", "0001_initial"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='agentdefinition',
-            name='definition_version',
+            model_name="agentdefinition",
+            name="definition_version",
             field=models.PositiveSmallIntegerField(default=1),
         ),
     ]

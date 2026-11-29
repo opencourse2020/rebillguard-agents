@@ -18,6 +18,7 @@ from agents import (
     OpenAIResponsesModel,
     RunConfig,
     Runner,
+    UserError,
     set_trace_processors,
     set_tracing_disabled,
 )
@@ -81,7 +82,7 @@ class OpenAIProvider(BoundedProvider):
                 try:
                     async with asyncio.timeout(min(15, ctx.seconds_left())):
                         status, raw = await self.respond(body)
-                except BaseException:
+                except (Exception, asyncio.CancelledError):
                     observed.usage = observed.usage.plus(Usage(requests=1))
                     raise
                 observed.usage = observed.usage.plus(
@@ -92,6 +93,7 @@ class OpenAIProvider(BoundedProvider):
                     r"[A-Za-z0-9._-]{1,80}", model
                 ):
                     if observed.model and observed.model != model:
+                        observed.model = None
                         raise Fault("unexpected_model")
                     observed.model = model
                 bounded_json(
@@ -164,5 +166,9 @@ class OpenAIProvider(BoundedProvider):
                 raise Fault("refusal") from None
             except MaxTurnsExceeded:
                 raise Fault("turn_limit") from None
+            except UserError as exc:
+                if isinstance(exc.__cause__, Fault):
+                    raise Fault(exc.__cause__.code) from None
+                raise Fault("provider_failure") from None
             except ModelBehaviorError:
                 raise Fault("invalid_output") from None

@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, ValidationError
 
 from . import prompts
 from .limits import Fault, Limits
@@ -131,6 +131,11 @@ def resolve(record):
         # P1 allowed empty limits and enforced three attempts in code.
         if spec == LEGACY and name == "limits" and actual == {}:
             continue
+        if name == "limits":
+            try:
+                Limits.model_validate(actual)
+            except ValidationError:
+                raise Fault("definition_denied") from None
         if actual != value:
             raise Fault("definition_denied")
     return spec

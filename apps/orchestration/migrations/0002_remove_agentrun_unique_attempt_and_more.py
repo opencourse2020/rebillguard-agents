@@ -5,72 +5,84 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('orchestration', '0001_initial'),
+        ("orchestration", "0001_initial"),
     ]
 
     operations = [
         migrations.RemoveConstraint(
-            model_name='agentrun',
-            name='unique_attempt',
+            model_name="agentrun",
+            name="unique_attempt",
         ),
         migrations.AddField(
-            model_name='agentrun',
-            name='definition_version',
+            model_name="agentrun",
+            name="definition_version",
             field=models.PositiveSmallIntegerField(null=True),
         ),
         migrations.AddField(
-            model_name='agentrun',
-            name='estimated_cost_usd',
+            model_name="agentrun",
+            name="estimated_cost_usd",
             field=models.DecimalField(decimal_places=10, max_digits=20, null=True),
         ),
         migrations.AddField(
-            model_name='agentrun',
-            name='execution_status',
+            model_name="agentrun",
+            name="execution_status",
             field=models.CharField(blank=True, max_length=32),
         ),
         migrations.AddField(
-            model_name='agentrun',
-            name='parent',
-            field=models.ForeignKey(null=True, on_delete=django.db.models.deletion.PROTECT, related_name='children', to='orchestration.agentrun'),
+            model_name="agentrun",
+            name="parent",
+            field=models.ForeignKey(
+                null=True,
+                on_delete=django.db.models.deletion.PROTECT,
+                related_name="children",
+                to="orchestration.agentrun",
+            ),
         ),
         migrations.AddField(
-            model_name='agentrun',
-            name='pricing_version',
+            model_name="agentrun",
+            name="pricing_version",
             field=models.CharField(blank=True, max_length=64),
         ),
         migrations.AddField(
-            model_name='agentrun',
-            name='prompt_hash',
+            model_name="agentrun",
+            name="prompt_hash",
             field=models.CharField(blank=True, max_length=64),
         ),
         migrations.AddField(
-            model_name='agentrun',
-            name='prompt_id',
+            model_name="agentrun",
+            name="prompt_id",
             field=models.CharField(blank=True, max_length=48),
         ),
         migrations.AddField(
-            model_name='agentrun',
-            name='role',
+            model_name="agentrun",
+            name="role",
             field=models.CharField(blank=True, max_length=48),
         ),
         migrations.AddField(
-            model_name='agentrun',
-            name='routing',
+            model_name="agentrun",
+            name="routing",
             field=models.JSONField(default=dict),
         ),
         migrations.AddField(
-            model_name='agentrun',
-            name='started_at',
+            model_name="agentrun",
+            name="started_at",
             field=models.DateTimeField(null=True),
         ),
         migrations.AddConstraint(
-            model_name='agentrun',
-            constraint=models.UniqueConstraint(condition=models.Q(('parent__isnull', True)), fields=('task', 'attempt'), name='unique_root_attempt'),
+            model_name="agentrun",
+            constraint=models.UniqueConstraint(
+                condition=models.Q(("parent__isnull", True)),
+                fields=("task", "attempt"),
+                name="unique_root_attempt",
+            ),
         ),
         migrations.AddConstraint(
-            model_name='agentrun',
-            constraint=models.UniqueConstraint(condition=models.Q(('parent__isnull', False)), fields=('parent', 'role'), name='unique_delegated_role'),
+            model_name="agentrun",
+            constraint=models.UniqueConstraint(
+                condition=models.Q(("parent__isnull", False)),
+                fields=("parent", "role"),
+                name="unique_delegated_role",
+            ),
         ),
     ]

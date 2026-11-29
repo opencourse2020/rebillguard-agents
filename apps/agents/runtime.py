@@ -92,8 +92,14 @@ class Runtime:
             dict(findings),
         )
         result = await self.provider.execute(request, ctx)
-        record.provider, record.model = result.provider, result.model
+        different_models = (
+            record.model and result.model and record.model != result.model
+        )
+        record.provider = result.provider
+        record.model = None if different_models else result.model or record.model
         record.usage = record.usage.plus(result.usage)
+        if different_models:
+            raise Fault("unexpected_model")
         record.status = result.status
         if result.error_code:
             raise Fault(result.error_code)
@@ -115,9 +121,9 @@ class Runtime:
                     if child is None or not child.enabled:
                         raise Fault("definition_denied")
                     child_ctx = ctx.child(child, role.delegates)
+                    child_data = child.input_schema.model_validate(data.model_dump())
                     child_record = Invocation(uuid4(), record.id, child)
                     records.append(child_record)
-                    child_data = child.input_schema.model_validate(data.model_dump())
                     await self._run(
                         child_record, child_data, child_ctx, dict(findings), records
                     )

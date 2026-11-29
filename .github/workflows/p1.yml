@@ -1,7 +1,7 @@
-name: P1 foundation
+name: RAOS foundation and runtime
 on:
   push:
-    branches: [p1/local-foundation]
+    branches: [main, p1/local-foundation, "agent/**"]
   pull_request:
     branches: [main]
 permissions:
@@ -26,6 +26,7 @@ jobs:
           docker compose exec -T app python manage.py migrate --check
           docker compose exec -T app python manage.py test --settings=config.test_settings
           python3 tests/compose_smoke.py
+          python3 tests/runtime_smoke.py
       - if: failure()
         run: docker compose logs --tail 100
       - if: always()

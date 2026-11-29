@@ -1,6 +1,7 @@
 """The full P2 tool surface. All handlers operate on fixed in-memory fixtures."""
 
 import asyncio
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Literal
@@ -21,7 +22,7 @@ class QualityRef(Schema):
 
 
 class Evidence(Schema):
-    verified_ltl: bool
+    verified_ltl: bool = Field(strict=True)
 
 
 class Score(Schema):
@@ -32,14 +33,16 @@ class QualityFixture(Schema):
     expected_score: int = Field(ge=0, le=100, strict=True)
 
 
-async def prospect_evidence(args):
-    return Evidence(verified_ltl=True)
+LTL_SIGNALS = {"fixture:ltl": True}
 
 
-async def qualification_score(args):
+async def prospect_evidence(args: ProspectRef):
+    return Evidence(verified_ltl=LTL_SIGNALS[args.reference])
+
+
+async def qualification_score(args: ProspectRef):
     # Independent of a model's impression of the company.
-    evidence = await prospect_evidence(args)
-    return Score(score=80 if evidence.verified_ltl else 0)
+    return Score(score=80 if LTL_SIGNALS[args.reference] else 0)
 
 
 async def quality_fixture(args):
@@ -59,6 +62,10 @@ class Tool:
     effect: str = "local_read"
     timeout: float = 1.0
     result_bytes: int = 256
+
+    def __post_init__(self):
+        if not 0 < self.timeout <= 5 or not 0 < self.result_bytes <= 8192:
+            raise ValueError("invalid registered tool limits")
 
 
 TOOLS = {
@@ -113,9 +120,11 @@ async def invoke(name: str, arguments, ctx: ExecutionContext):
             args = spec.input_schema.model_validate(arguments)
         if args.reference not in ctx.evidence:
             raise Fault("evidence_denied")
-        async with asyncio.timeout(min(spec.timeout, ctx.seconds_left())):
+        end = min(ctx.deadline, time.monotonic() + spec.timeout)
+        async with asyncio.timeout(max(0, end - time.monotonic())):
             result = spec.output_schema.model_validate(await spec.handler(args))
-        ctx.seconds_left()
+        if time.monotonic() >= end:
+            raise Fault("timeout")
         bounded_json(
             result, min(spec.result_bytes, ctx.limits.output_bytes), "output_limit"
         )

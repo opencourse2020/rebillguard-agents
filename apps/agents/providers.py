@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Protocol
 from uuid import UUID
 
+from billiard.exceptions import SoftTimeLimitExceeded
 from pydantic import ValidationError
 
 from .accounting import Usage
@@ -75,6 +76,14 @@ class BoundedProvider(ABC):
         )
         output, status, code = None, "failed", ""
         try:
+            if (
+                request.role.key != context.path[-1]
+                or request.correlation_id != context.correlation_id
+                or request.tools != context.tools
+                or not request.tools <= request.role.tools
+                or request.limits != context.limits
+            ):
+                raise Fault("definition_denied")
             bounded_json(
                 request.model_input(context.task_id),
                 context.limits.input_bytes,
@@ -103,7 +112,7 @@ class BoundedProvider(ABC):
             code = "transient"
         except ValidationError:
             code = "invalid_output"
-        except TimeoutError:
+        except (TimeoutError, SoftTimeLimitExceeded):
             code = "timeout"
         except Exception:
             code = "handler_failure"
