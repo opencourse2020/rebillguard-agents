@@ -1,6 +1,8 @@
 # Future controlled provider activation
 
-The delivered Compose worker uses the internal network, has no mounted OpenAI secret and runs in dry-run mode. P3 verification used only synthetic responses. Future live activation requires a separate owner decision and a reviewed deployment.
+The delivered Compose worker uses the internal network, has no mounted OpenAI secret and runs in dry-run mode. P3 and P3.1 verification used mocked provider traffic. Future live activation requires a separate owner decision and a reviewed deployment.
+
+## Mode B. Individual smoke
 
 1. Confirm the original business period, collected revenue, expenses and actual remaining funds with supporting business records. Use the staff-only `confirm_objective` and `authorize` services. Set an expiring real allocation within the confirmed balance. Review capital, daily, monthly, task, role and model ceilings.
 2. Review current official rates and pricing conditions. The P3 table admits standard, short-context text, explicit output bounds and registered local functions. Review validity ends December 29, 2026. Renew the evidence and version the table before any later use. Extended contexts, cache writes, hosted tools, premium processing and unknown options fail closed.
@@ -10,3 +12,9 @@ The delivered Compose worker uses the internal network, has no mounted OpenAI se
 6. For the future one-time smoke, approve one short, synthetic text request with a small explicit output cap. Observe its pre-dispatch reservation and marker, response, usage and settled estimate. Stop at the first ambiguity. An authorized operator must later match the provider bill and disable the allocation. Retain uncertain commitments throughout investigation.
 
 The SDK uses its inert in-memory endpoint. The governed gateway constructs a separate fixed HTTPS POST to `https://api.openai.com/v1/responses`, supplies its own authorization and RAOS request ID, and disables redirects, environment proxies and transport retries. It drops SDK-supplied headers before forwarding. Sensitive tracing and payload logging are disabled. `store=False` requests stateless operation. Contractual retention, provider billing behavior and exact input tokenization require independent review. No live call or external invoice was used to validate P3. [Financial governance](FINANCIAL_GOVERNANCE.md) · [Official pricing](https://developers.openai.com/api/docs/pricing)
+
+## Mode C. Standing-authorized inference
+
+The delivered live count tariff is unset. The gateway denies real standing requests before reading a credential or contacting the counting endpoint. The installed SDK exposes the endpoint, but its contract does not specify billing terms. Before considering a live deployment, record independent evidence of the applicable counting price and validity. Paid counts would require separate transactional accounting. The synthetic certificate and the individual smoke certificate are each valid only in their own authorization path. [Token-count certification](TOKEN_COUNT_CERTIFICATION.md)
+
+A future operator must confirm the business objective, original period and account balance, explicitly authorize both fixed destinations in the workflow's operating policy, approve an expiring mandate and assign an eligible task. Only the code-registered synthetic workflow is presently eligible. The inactive example and service signatures are in the standing guide. A separately reviewed deployment selects `RAOS_MODE=standing_authorized`, `RAOS_PROVIDER=openai_controlled` and `RAOS_EXTERNAL_ACTIONS=disabled`. Each count and each inference must pass its own dispatch checks. Revocation and the emergency switch fence new requests. Track any previously dispatched request through receipt, settlement or billing reconciliation. [Standing authorization](STANDING_AUTHORIZATION.md)

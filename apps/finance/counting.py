@@ -61,6 +61,10 @@ def tariff(synthetic):
     return t
 
 
+def safety_margin(tokens):
+    return max(16, (tokens + 9) // 10)
+
+
 def projection(body):
     """Forward every token-affecting field untouched, rejecting unmapped semantics."""
     if set(body) - COUNT_FIELDS - set(CONTROL_VALUES) - {"max_output_tokens"}:
@@ -162,8 +166,11 @@ def begin(binding, identity, wire, serialized, *, preflight=False):
         >= terms.counts_per_minute
     ):
         raise Denied("count_rate_limit")
-    # Even free counting transfers input. Deny when the minimum possible inference cannot fit.
-    quote = ctx.quote(1, mandate.expires_at)
+    # Counting transfers input. Include the margin even in the minimum possible inference.
+    minimum = 1 + safety_margin(1)
+    if terms.max_input < minimum:
+        raise Denied("mandate_input_limit")
+    quote = ctx.quote(minimum, mandate.expires_at)
     services.available(
         ctx, services.Authorization(quote, mandate=mandate, terms=terms), identity
     )
@@ -211,7 +218,7 @@ def certify(ticket, number, reference):
         count=c,
         defaults={
             "input_tokens": number,
-            "margin": max(16, (number + 9) // 10),
+            "margin": safety_margin(number),
             "provider_reference": reference,
             "expires_at": expiry,
         },

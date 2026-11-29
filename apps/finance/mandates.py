@@ -151,13 +151,17 @@ def activate(
         for w in STANDING_WORKFLOWS.values()
         if w.scope == policy_version.scope
     }
-    if (
-        set(data.workflows) - workflows.keys()
-        or not data.roles
-        or any(
-            k not in data.workflows or set(v) != {workflows[k].root.version}
-            for k, v in data.roles.items()
-        )
+    if set(data.workflows) - workflows.keys():
+        raise Denied("workflow_denied")
+    versions = {}
+    for name in data.workflows:
+        for role in workflows[name].roles:
+            versions.setdefault(role.key, set()).add(role.version)
+        if workflows[name].root.version not in data.roles.get(name, []):
+            raise Denied("workflow_denied")
+    if any(
+        not values or not set(values) <= versions.get(key, set())
+        for key, values in data.roles.items()
     ):
         raise Denied("workflow_denied")
     if (
