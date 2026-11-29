@@ -96,6 +96,10 @@ class OpenAIProvider(BoundedProvider):
                         observed.model = None
                         raise Fault("unexpected_model")
                     observed.model = model
+                    if model != request.route.model and not re.fullmatch(
+                        re.escape(request.route.model) + r"-\d{4}-\d{2}-\d{2}", model
+                    ):
+                        raise Fault("unexpected_model")
                 bounded_json(
                     raw.get("output", []), ctx.limits.output_bytes, "output_limit"
                 )

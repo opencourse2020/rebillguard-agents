@@ -226,7 +226,12 @@ class RuntimeTests(SimpleTestCase):
         provider = FakeProvider()
         req = request(ctx)
         good = (await provider.execute(req, ctx)).output.model_dump(mode="json")
-        for bad in ({**good, "task_id": str(uuid4())}, {**good, "extra": True}, good):
+        for bad in (
+            {**good, "task_id": str(uuid4())},
+            {**good, "extra": True},
+            {**good, "evidence_refs": []},
+            good,
+        ):
             with patch.object(provider, "generate", return_value=bad):
                 res = await provider.execute(req, replace(ctx, evidence=frozenset()))
             self.assertEqual(res.error_code, "invalid_output")

@@ -172,3 +172,17 @@ class OpenAITests(SimpleTestCase):
         res = await OpenAIProvider(respond).execute(request(ctx), ctx)
         self.assertEqual(res.error_code, "evidence_denied")
         self.assertEqual(res.usage.requests, 1)
+
+    async def test_provider_model_substitution_stops(self):
+        ctx = context()
+
+        async def respond(body):
+            status, raw = response([text_item(output(ctx))])
+            raw["model"] = "gpt-6.2-astra"
+            return status, raw
+
+        result = await OpenAIProvider(respond).execute(request(ctx), ctx)
+        self.assertEqual(
+            (result.error_code, result.model, result.usage.requests),
+            ("unexpected_model", "gpt-6.2-astra", 1),
+        )

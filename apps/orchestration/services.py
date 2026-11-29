@@ -10,7 +10,13 @@ from pydantic import ValidationError
 
 from apps.agents.accounting import estimate
 from apps.agents.limits import CODES, Fault, bounded_json
-from apps.agents.roles import REGISTERED, SCOPE, evidence_for, resolve
+from apps.agents.roles import (
+    REGISTERED,
+    SCOPE,
+    evidence_for,
+    resolve,
+    supported_references,
+)
 from apps.core.models import AuditEvent
 from apps.governance.policy import decision
 
@@ -237,9 +243,9 @@ def finish(task_id, token, *, output=None, error="", records=None):
             role = REGISTERED[(task.task_type, task.agent.prompt_version)]
             envelope = role.output_schema.model_validate(output)
             data = role.input_schema.model_validate(task.payload)
-            if envelope.task_id != task.id or not set(
-                envelope.evidence_refs
-            ) <= evidence_for(data):
+            if envelope.task_id != task.id or not supported_references(
+                envelope, evidence_for(data)
+            ):
                 raise Fault("invalid_output")
         except (KeyError, ValidationError, Fault):
             close_attempt(task, "failed", "invalid_output")

@@ -182,7 +182,11 @@ class SDKAccountingTests(TransactionTestCase):
             "result": {"verdict": "verified"},
             "evidence_refs": ["fixture:qa"],
         }
-        summary = {**prospect, "result": {**prospect["result"], **quality["result"]}}
+        summary = {
+            **prospect,
+            "evidence_refs": ["fixture:ltl", "fixture:qa"],
+            "result": {**prospect["result"], **quality["result"]},
+        }
         answers = iter([{"children": list(EXEC.delegates)}, prospect, quality, summary])
         requested_models = []
 

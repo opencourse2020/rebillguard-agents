@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from .accounting import Usage
 from .limits import ExecutionContext, Fault, Limits, bounded_json
 from .registry import Envelope, Schema, TransientFailure, classify
-from .roles import EXECUTIVE, PROSPECT, QUALITY, Plan, Role
+from .roles import EXECUTIVE, PROSPECT, QUALITY, Plan, Role, supported_references
 from .routing import Route
 from .tools import invoke
 
@@ -95,9 +95,8 @@ class BoundedProvider(ABC):
             bounded_json(raw, context.limits.output_bytes, "output_limit")
             output = request.output_schema.model_validate(raw)
             if isinstance(output, Envelope):
-                if (
-                    output.task_id != context.task_id
-                    or not set(output.evidence_refs) <= context.evidence
+                if output.task_id != context.task_id or not supported_references(
+                    output, context.evidence
                 ):
                     raise Fault("invalid_output")
                 status = output.status

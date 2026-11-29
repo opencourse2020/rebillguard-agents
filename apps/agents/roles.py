@@ -147,3 +147,19 @@ def evidence_for(data):
         if data.evidence == "synthetic LTL rebill"
         else frozenset()
     )
+
+
+def supported_references(envelope, authorized):
+    """Verified demo findings need their source fixture and can cite only scoped refs."""
+    required = set()
+    if (
+        isinstance(envelope.result, (Result, Summary))
+        and envelope.result.classification == "ltl_review"
+    ):
+        required.add("fixture:ltl")
+    if (
+        isinstance(envelope.result, (Check, Summary))
+        and envelope.result.verdict == "verified"
+    ):
+        required.add("fixture:qa")
+    return required <= set(envelope.evidence_refs) <= authorized

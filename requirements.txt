@@ -421,6 +421,7 @@ httpx2==2.16.2 \
     --hash=sha256:748b615678f07d8e3b183efe81ad13b655ca88bfc56ce4589219b2d442860574 \
     --hash=sha256:f05c13aade4c45dbf1c9060647a1058f0acad62398fad96e741269edb33d46f5
     # via
+    #   -r requirements.in
     #   mcp
     #   openai
     #   openai-agents
@@ -561,7 +562,9 @@ mcp-types==2.3.0 \
 openai==3.60.0 \
     --hash=sha256:077657587f7d2d55b943a135c3e183f87cf7dc66644caa3c0bbc2bde1fe65de9 \
     --hash=sha256:476e79f256a4ce74848b7abae9f074352a69dca6e7e8987d565ee883a3b7e496
-    # via openai-agents
+    # via
+    #   -r requirements.in
+    #   openai-agents
 openai-agents==0.26.0 \
     --hash=sha256:7f2337683002266002a487dcd9098120672a471c9c9d2d2184216b0ca89070ae \
     --hash=sha256:c3f9545035e46a5a17c88eec789e2301efe26eca230fccab0fc4a6961c0f02e1
