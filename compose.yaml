@@ -37,8 +37,9 @@ services:
       db: {condition: service_healthy}
   app:
     <<: *runtime
-    command: python manage.py runserver 0.0.0.0:8000 --noreload
-    ports: ["127.0.0.1:8787:8000"]
+    networks: [local, web]
+    command: python manage.py runserver 0.0.0.0:8000 --noreload --insecure
+    ports: ["127.0.0.1:${RAOS_LOCAL_PORT:-8787}:8000"]
     depends_on:
       migrate: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
@@ -55,6 +56,7 @@ services:
       redis: {condition: service_healthy}
 networks:
   local: {internal: true}
+  web: {}
 volumes:
   pgdata:
   broker:

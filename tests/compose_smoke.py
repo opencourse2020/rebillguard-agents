@@ -35,7 +35,9 @@ def wait_success(key):
     while time.monotonic() < deadline:
         demo("dispatch")
         state = json.loads(demo("status", "--key", key).stdout)
-        if state["state"] == "succeeded":
+        if state["state"] == "succeeded" and all(
+            event == "sent" for event in state["outbox"]
+        ):
             return state
         assert state["state"] != "failed", state
         time.sleep(1)
@@ -60,11 +62,16 @@ def main():
         print("broker stopped: broker_unavailable, pending outbox", flush=True)
     finally:
         compose("up", "-d", "--wait", "redis")
+    # Exercise at-least-once delivery while a retry is also due.
+    demo("redeliver", "--key", key)
     result = wait_success(key)
     assert result["id"] == identity and result["attempts"] == 2
     assert [run["outcome"] for run in result["runs"]] == ["failed", "succeeded"]
     assert result["runs"][0]["error_code"] == "transient"
-    assert result["outbox"] == ["sent", "sent"] and "action_denied" in result["audit"]
+    assert (
+        result["outbox"] == ["sent", "sent", "sent"]
+        and "action_denied" in result["audit"]
+    )
     print(json.dumps(result), flush=True)
     compose("down")
     compose("up", "-d", "--wait")
