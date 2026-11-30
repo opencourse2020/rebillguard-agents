@@ -46,7 +46,11 @@ case "${1:-}" in
         compose exec worker sh -ec 'umask 077; python manage.py live_pilot report "$@" > /tmp/p43a-evidence.md' sh "$@"
         compose cp worker:/tmp/p43a-evidence.md ./p43a-evidence.md
         ;;
+    ui)
+        image_identity; verify
+        exec python3 ops/pilot_ui.py "$(compose ps -q app)"
+        ;;
     owner) image_identity; verify; compose exec app python manage.py createsuperuser ;;
     pilot) shift; image_identity; verify; compose exec worker python manage.py live_pilot "$@" ;;
-    *) echo "Usage: ops/p43a {build|up|health|check-secret|owner|pilot|evidence|down}" >&2; exit 2 ;;
+    *) echo "Usage: ops/p43a {build|up|health|check-secret|ui|owner|pilot|evidence|down}" >&2; exit 2 ;;
 esac

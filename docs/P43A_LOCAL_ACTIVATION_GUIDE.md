@@ -4,7 +4,7 @@ The owner runs these steps on a dedicated local machine **after architectural re
 
 ## Prepare the reviewed build
 
-On Windows 11 enable Docker Desktop's Linux engine and integration for your WSL2 distribution. Run the following in Bash inside that distribution. Use its Linux home filesystem for the checkout and credentials. Files under `/mnt/c`, shared Windows folders and synchronized directories can expose the file or change its mode. Use a Docker Compose v2 release supporting `create --no-build` and `up --wait`. Install git, openssl and curl in the distribution. Use a dedicated Docker context with no production volumes, database credentials or external Docker networks attached.
+On Windows 11 enable Docker Desktop's Linux engine and integration for your WSL2 distribution. Run the following in Bash inside that distribution. Use its Linux home filesystem for the checkout and credentials. Files under `/mnt/c`, shared Windows folders and synchronized directories can expose the file or change its mode. Use a Docker Compose v2 release supporting `create --no-build` and `up --wait`. Install git, python3, openssl and curl in the distribution. Use a dedicated Docker context with no production volumes, database credentials or external Docker networks attached.
 
 ```bash
 git clone --branch agent/p43a-live-validation https://github.com/opencourse2020/rebillguard-agents.git
@@ -57,11 +57,11 @@ source "$HOME/.local/share/raos-p43a/runtime.env"
 ops/p43a up
 ops/p43a health
 ops/p43a check-secret
-curl --fail http://127.0.0.1:8883/health/ready/
 ops/p43a owner
+ops/p43a ui
 ```
 
-Expect the migration service to exit zero, a healthy application, a Celery pong from `celery@pilot-worker` and “Protected file readable”. The last command creates the dedicated local Django owner using a prompted password. Run it once. Use the same account to approve and enqueue. The admin is at `http://127.0.0.1:8883/admin/`. Never expose it on a LAN interface.
+Expect the migration service to exit zero, a healthy application, a Celery pong from `celery@pilot-worker` and “Protected file readable”. The owner command creates the dedicated local Django owner using a prompted password. Run it once. The UI command runs in the foreground and binds only host loopback. Leave it running in this terminal. In a second WSL2 terminal check `curl --fail http://127.0.0.1:8883/health/ready/`. The forwarder pins the verified app container ID and uses Docker exec to reach its private listener. Rootless engines can omit port publication for an internal-only bridge. This arrangement keeps the app private on those engines too. Press Ctrl-C in the UI terminal to close access. Use the same account to approve and enqueue. The admin is at `http://127.0.0.1:8883/admin/`. Never expose it on a LAN interface.
 
 | Component | Effective configuration |
 |---|---|

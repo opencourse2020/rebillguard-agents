@@ -190,6 +190,9 @@ def activate(
     )
     if data.single_smoke and (
         data != smoke_terms(data.aggregate)
+        or timezone.is_naive(effective_at)
+        or timezone.is_naive(expires_at)
+        or expires_at > effective_at + timedelta(hours=24)
         or expires_at > now + timedelta(hours=24)
         or expires_at > account.expires_at
     ):

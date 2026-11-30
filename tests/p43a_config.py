@@ -35,7 +35,7 @@ def main():
         assert services[name]["image"] == "raos-p43a:" + env["P43_REVISION"]
     for name, s in services.items():
         assert bool(s.get("secrets")) == (name == "worker")
-        assert bool(s.get("ports")) == (name == "app")
+        assert not s.get("ports")
         if name != "egress":
             assert all(config["networks"][net]["internal"] for net in s["networks"])
         if name in ("app", "worker", "watchdog", "migrate"):
@@ -48,11 +48,10 @@ def main():
                 == "disabled"
             )
             assert (runtime["RAOS_MODE"] == "standing_authorized") == (name == "worker")
-    assert services["app"]["ports"][0]["host_ip"] == "127.0.0.1"
     assert set(services["egress"]["networks"]) == {"uplink", "tunnel"}
     assert "tunnel" in services["worker"]["networks"]
     print(
-        "Pilot topology verified: one protected worker, fixed relay, isolated data services and loopback UI."
+        "Pilot topology verified: one protected worker, fixed relay, isolated data services and private UI backend."
     )
 
 
