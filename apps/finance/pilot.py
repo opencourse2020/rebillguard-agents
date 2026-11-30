@@ -17,8 +17,8 @@ from apps.agents.routing import route
 from apps.core.controls import Denied, event, operator
 from apps.core.models import AuditEvent, BusinessObjective
 from apps.governance import services as policy
-from apps.orchestration.watchdog import heartbeats
 from apps.orchestration.models import ServicePulse
+from apps.orchestration.watchdog import heartbeats
 
 from . import counting, mandates
 from . import services as finance

@@ -16,6 +16,7 @@ def pilot_worker_pulse(sender, **kwargs):
         and sender.eventer.hostname == "celery@pilot-worker"
     ):
         from django.db import DatabaseError, close_old_connections
+
         from apps.orchestration.watchdog import pulse
 
         try:

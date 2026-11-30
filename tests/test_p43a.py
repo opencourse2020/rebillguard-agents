@@ -25,8 +25,8 @@ from apps.finance.models import (
 )
 from apps.governance import services as policy
 from apps.governance.models import SafetySwitch
-from apps.orchestration.tasks import execute
 from apps.orchestration.models import ServicePulse
+from apps.orchestration.tasks import execute
 from apps.orchestration.watchdog import pulse
 from tests.test_p3_memory_policy import race
 from workflows.p3_provider_fixture import respond
