@@ -75,7 +75,17 @@ LOGGING = {
     "handlers": {"discard": {"class": "logging.NullHandler"}},
     "loggers": {
         name: {"handlers": ["discard"], "propagate": False}
-        for name in ("openai", "openai.agents", "httpx2", "httpcore2")
+        for name in (
+            "openai",
+            "openai.agents",
+            "httpx2",
+            "httpcore2",
+            "google.auth",
+            "googleapiclient",
+            "google_auth_httplib2",
+            "httplib2",
+            "urllib3.connectionpool",
+        )
     },
 }
 

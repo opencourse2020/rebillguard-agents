@@ -80,16 +80,15 @@ def copy_for(purpose, policy, parent=None, claims=()):
             policy.legal_sender,
         ]
     )
-    if purpose != Purpose.INQUIRY:
-        body += (
-            "\n"
-            + policy.postal_address
-            + "\n"
-            + policy.disclosure
-            + "\nTo stop commercial emails, reply with unsubscribe to "
+    body += "\n" + "\n".join(
+        [
+            policy.postal_address,
+            policy.disclosure,
+            "To stop commercial emails, reply with unsubscribe to "
             + policy.unsubscribe_address
-            + "."
-        )
+            + ".",
+        ]
+    )
     return subject, body
 
 
@@ -155,7 +154,7 @@ def wire_for(e):
         parent.thread.provider_id if parent else "",
         parent.rfc_id if parent else "",
         refs,
-        d.policy.unsubscribe_address if d.purpose != Purpose.INQUIRY else "",
+        d.policy.unsubscribe_address,
     )
 
 
@@ -390,11 +389,13 @@ def reflect_review(p, actor):
         mark(e, "cancelled", "approval_" + p.state)
 
 
-def validate_proposal(p):
+def validate_proposal(p, actor):
     e = OutboundExecution.objects.filter(proposal=p).first()
     if not e or e.state != "prepared":
         raise Denied("journal_required")
     d = e.draft
+    if actor == d.origin:
+        raise Denied("independent_reviewer_required")
     if (
         p.payload
         != {"draft": str(d.pk), "review": str(e.review_id), "digest": binding(d)}

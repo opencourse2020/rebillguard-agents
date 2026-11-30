@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from email.message import EmailMessage
 from email.policy import SMTP
 from typing import Literal, Protocol
-from uuid import uuid4
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -243,12 +242,19 @@ class FakeMailbox:
 
             handoff(self.box, wire)
         self.prepare(wire)
+        attempt = (
+            MockProviderReceipt.objects.filter(
+                mailbox=self.box, rfc_id=wire.rfc_id
+            ).count()
+            + 1
+        )
         row = MockProviderReceipt.objects.create(
             mailbox=self.box,
             rfc_id=wire.rfc_id,
             wire_digest=wire.fingerprint,
-            provider_id=uuid4().hex,
-            provider_thread=wire.thread or uuid4().hex,
+            provider_id=digest([self.box.address, wire.rfc_id, attempt])[:32],
+            provider_thread=wire.thread
+            or digest(["thread", self.box.address, wire.rfc_id])[:32],
         )
         return Receipt(row.provider_id, row.provider_thread)
 

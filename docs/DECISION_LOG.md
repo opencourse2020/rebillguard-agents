@@ -51,3 +51,14 @@
 | Commit CRM phase writes with fenced task finalization | The existing outbox and lease recovery provide idempotent phase execution without a new orchestration engine. |
 | Use a normalized FMCSA file contract and mocked website transport | The agency schema was inaccessible here. The adapter retains unknown statuses and supplies no LTL credit for registration. The public live transport remains disabled. |
 | Record reviewed zero-fee counting separately from activation | The dated official tariff is stored with applicability and expiry. Default policy keeps live count admission disabled. |
+
+## P4.2 governed communications
+
+| Decision | Reason and consequence |
+|---|---|
+| Keep exact-purpose consent separate from CRM qualification and campaign enrollment | Published addresses, inferred fit, personal recommendations and human approval alone leave Gmail release denied |
+| Use the CRM scope lock for eligibility and a PostgreSQL journal for each logical transmission | Concurrent workers share one handoff decision. A crash after the dispatch marker preserves uncertainty and requires positive reconciliation |
+| Minimize Gmail data and keep private mail outside model workflows | A dedicated label, exact CRM participants, separate scopes and identity verification bound access. Only synthetic data can enter the five communication roles |
+| Require a current human-attested policy and evidence-bound copy | A changed payload, thread, permission, campaign, legal sender or policy blocks release. Enterprise campaigns require separate authority |
+| Separate acceptance from delivery and commercial outcomes | The Sent record can reconcile a handoff. Delivery, review submissions, collected revenue and customers require their own evidence |
+| Keep the pilot inactive | There was no real OAuth, Gmail traffic, paid model execution, capital allocation or new business period. Current external policy and live account evidence require owner review |

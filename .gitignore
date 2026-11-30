@@ -3,3 +3,5 @@
 __pycache__/
 .ruff_cache/
 *.pyc
+raos-gmail-read.json
+raos-gmail-send.json

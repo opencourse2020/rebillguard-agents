@@ -25,3 +25,17 @@ All four role definitions use version 1 and prompt version `p41-v1`. The `_synth
 | `prospect_verification` | Default | Independently review provenance, freshness, duplicate status and suppression |
 
 No commercial role can grant financial authority, modify the business objective, send an email or trigger a campaign. [Prospecting workflow](PROSPECTING_WORKFLOW.md)
+
+## P4.2 communication roles
+
+All five definitions are version 1 with prompt revision `p42-v1` and the fixed workflow scope `synthetic-communications`. Each role has at most three turns and three calls to its single assigned tool. The allowed model aliases are routine and default. Trusted jobs identify all inputs. Outputs are validated typed envelopes with bounded evidence references and an empty external-action list.
+
+| Role | Typed result | Application effect |
+|---|---|---|
+| `sales` | Purpose, subject, body, referenced personalization, CTA, uncertainties, next action | Creates a scoped draft after eligibility and verified-claim checks |
+| `inbox_intelligence` | Reply classification and handling recommendation | Cannot override deterministic inbox findings or suppressions |
+| `communication_qa` | Pass or hold and next review action | Produces a separate application QA record for the exact draft |
+| `customer_success` | Requested explanation, price, normal documents, intake CTA or human escalation | Prepares an authorized reply or holds for review |
+| `campaign_manager` | Segment, objective, channel, required permission, hypothesis, cap, follow-ups, metrics and stop conditions | Advisory plan; activation requires a permissioned human |
+
+P4.2 uses the fake backend or synthetic counted mock standing gateway. Mailbox-derived private data has no model route. [Communication design](COMMUNICATION_DESIGN.md)

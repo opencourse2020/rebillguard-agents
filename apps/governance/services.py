@@ -307,7 +307,7 @@ def review(user, proposal, decision):
         if decision == "approve":
             from apps.communications.outbound import validate_proposal
 
-            validate_proposal(p)
+            validate_proposal(p, actor)
     if actor == p.proposer or decision not in {"approve", "reject", "revoke"}:
         raise Denied("review_denied")
     if decision == "revoke":
