@@ -77,7 +77,7 @@ class GovernedProvider(OpenAIProvider):
                 await db(finance.interrupted)(receipt.request_id)
                 return status, raw
             response_id = raw.get("id")
-            await db(finance.receive)(receipt, response_id)
+            await db(finance.receive)(receipt, response_id, raw.get("model"))
             priced = await db(finance.observe)(
                 receipt,
                 response_id,

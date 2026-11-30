@@ -25,6 +25,7 @@ jobs:
           docker compose exec -T app python manage.py makemigrations --check --dry-run
           docker compose exec -T app python manage.py migrate --check
           docker compose exec -T app python manage.py test --settings=config.test_settings
+          python3 tests/p43a_config.py
           python3 tests/compose_smoke.py
           python3 tests/runtime_smoke.py
           python3 tests/p3_smoke.py

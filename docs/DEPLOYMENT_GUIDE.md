@@ -24,3 +24,7 @@ The P3.1 script creates a synthetic mandate and waits for two Celery tasks. Its 
 Apply both communications migrations with the normal migrate service. The worker, watchdog and UI share the same locked image and database. The default configuration has no runtime grant files, active real mailbox, active commercial campaign or paid mail-processing route. The P4.2 example mailbox is inactive. Keep the two Gmail runtime credential files outside the build context. For the future separately reviewed owner procedure, see the [Gmail authorization guide](GMAIL_AUTHORIZATION_GUIDE.md).
 
 The synthetic acceptance uses PostgreSQL, Redis and Celery. A full Compose down/up retains named volumes, the Gmail History cursor, imported CRM links, approvals, provider-side mock receipts and follow-up state. [P4.2 implementation report](P42_IMPLEMENTATION_REPORT.md)
+
+## Isolated owner inference experiment
+
+Build the reviewed Git archive with `ops/p43a build` and start the dedicated project with `ops/p43a up`. The wrapper checks the image ID of every RAOS service including the completed migration container. The private volumes, dedicated worker credential and loopback listener belong to the pilot project. [Environment, WSL2 provisioning and egress configuration](P43A_LOCAL_ACTIVATION_GUIDE.md)

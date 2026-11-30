@@ -23,7 +23,7 @@ case "${1:-}" in
         ;;
     down)
         # Shutdown must also work after a revision change or image removal.
-        export P43_IMAGE_ID=shutdown-only
+        export P43_IMAGE_ID=shutdown-only P43_DB_PASSWORD=unused P43_DJANGO_KEY=unused P43_OPENAI_FILE=/dev/null
         compose down
         ;;
     up)
@@ -34,7 +34,17 @@ case "${1:-}" in
         verify
         ;;
     health) image_identity; verify; compose ps -a; compose exec -T worker celery -A config.celery inspect ping -d celery@pilot-worker ;;
+    check-secret)
+        image_identity; verify
+        compose exec -T worker python manage.py shell -c 'from apps.agents.provider_transport import protected_key; protected_key() and print("Protected file readable")'
+        ;;
+    evidence)
+        shift; image_identity; verify
+        # Password prompt uses the terminal. Only the allowlisted report goes into the file.
+        compose exec worker sh -ec 'umask 077; python manage.py live_pilot report "$@" > /tmp/p43a-evidence.md' sh "$@"
+        compose cp worker:/tmp/p43a-evidence.md ./p43a-evidence.md
+        ;;
     owner) image_identity; verify; compose exec app python manage.py createsuperuser ;;
     pilot) shift; image_identity; verify; compose exec worker python manage.py live_pilot "$@" ;;
-    *) echo "Usage: ops/p43a {build|up|health|owner|pilot|down}" >&2; exit 2 ;;
+    *) echo "Usage: ops/p43a {build|up|health|check-secret|owner|pilot|evidence|down}" >&2; exit 2 ;;
 esac

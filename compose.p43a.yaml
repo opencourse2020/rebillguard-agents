@@ -15,7 +15,7 @@ x-env: &env
   RAOS_GMAIL_READ_ENABLED: disabled
   RAOS_GMAIL_SEND_ENABLED: disabled
 x-runtime: &runtime
-  image: ${P43_IMAGE_ID}
+  image: raos-p43a:${P43_REVISION:?use ops/p43a}
   pull_policy: never
   environment: *env
   networks: [data]
@@ -82,7 +82,7 @@ services:
       migrate: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
   egress:
-    image: ${P43_IMAGE_ID}
+    image: raos-p43a:${P43_REVISION:?use ops/p43a}
     pull_policy: never
     command: python ops/openai_tunnel.py
     networks: [tunnel, uplink]

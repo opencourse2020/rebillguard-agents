@@ -75,9 +75,10 @@ def execute(task_id):
                 real = not assignment.mandate.account.synthetic
                 if real and settings.RAOS_PILOT:
                     from apps.core.controls import Denied
-                    from apps.finance.pilot import preflight
+                    from apps.finance.pilot import check_task_build, preflight
 
                     try:
+                        check_task_build(task)
                         preflight(assignment.mandate, inspect_worker=False)
                     except Denied:
                         raise Fault("policy_blocked") from None

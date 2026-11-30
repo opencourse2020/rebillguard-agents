@@ -768,7 +768,7 @@ def transition(r, state, fields=()):
 
 
 @transaction.atomic
-def receive(receipt, response_id):
+def receive(receipt, response_id, reported_model=None):
     r = authenticated(receipt)
     if not isinstance(response_id, str) or not re.fullmatch(
         r"[a-zA-Z0-9_-]{1,128}", response_id
@@ -781,6 +781,13 @@ def receive(receipt, response_id):
     r.received_at, r.provider_response_id = timezone.now(), response_id
     transition(r, "received", ["received_at", "provider_response_id"])
     entry(r, "received", ZERO)
+    if settings.RAOS_PILOT and reported_model in tuple(MODELS.values()):
+        event(
+            r,
+            "pilot_response_model",
+            correlation=r.correlation_id,
+            model=reported_model,
+        )
 
 
 @transaction.atomic

@@ -281,6 +281,7 @@ def revoke(user, mandate):
 
 @transaction.atomic
 def assign(mandate, definition, key, payload):
+    mandate = StandingMandate.objects.get(pk=mandate.pk)
     if mandate.terms.get("single_smoke"):
         BudgetAccount.objects.select_for_update().get(pk=mandate.account_id)
         if (

@@ -41,6 +41,13 @@ def build_identity():
     return {"revision": revision, "image": image}
 
 
+def check_task_build(task):
+    if not AuditEvent.objects.filter(
+        object_id=task.pk, operation="pilot_build", metadata=build_identity()
+    ).exists():
+        raise Denied("pilot_build_changed")
+
+
 def configuration():
     if not (
         settings.RAOS_PILOT
@@ -291,14 +298,28 @@ def report(m):
             f"- Count {c.pk}, tariff {c.fee_version}, pricing {c.pricing_version}, certified upper bound {bound}"
         )
     exposure = Decimal(0)
+    total_reserved = Decimal(0)
     for r in requests:
+        total_reserved += r.reserved
+        actual = (
+            r.model
+            if r.observed_at
+            else AuditEvent.objects.filter(
+                object_id=r.pk, operation="pilot_response_model"
+            )
+            .values_list("metadata__model", flat=True)
+            .first()
+        )
         if r.state in finance.HELD:
             exposure += r.reserved
+        estimate = (
+            r.entries.filter(kind="estimated").values_list("amount", flat=True).first()
+        )
         lines.extend(
             [
-                f"- Request {r.pk}, provider {r.provider}, requested {r.model}, observed model {r.model if r.observed_at else 'unknown'}",
+                f"- Request {r.pk}, provider {r.provider}, requested {r.model}, observed model {actual or 'unknown'}",
                 f"  - State {r.state}, response ID {r.provider_response_id or 'unknown'}, pricing {r.pricing_version}",
-                f"  - Reserved USD {r.reserved}, estimated cost USD {r.entries.filter(kind='estimated').values_list('amount', flat=True).first() if r.entries.filter(kind='estimated').exists() else 'unknown'}, external bill USD {r.cost if r.state == 'billed' else 'pending / unknown'}",
+                f"  - Reserved USD {r.reserved}, estimated cost USD {estimate if estimate is not None else 'unknown'}, external bill USD {r.cost if r.state == 'billed' else 'pending / unknown'}",
             ]
         )
         for k in (
@@ -311,6 +332,7 @@ def report(m):
             lines.append(f"  - {k} {v if v is not None else 'unknown'}")
     lines.extend(
         [
+            f"- Sum of maximum reservations USD {total_reserved}",
             f"- Open financial exposure USD {exposure}",
             "- Dispatch markers record possible transmission. External billing requires independent reconciliation.",
         ]
