@@ -16,6 +16,8 @@ docker compose version
 ops/p43a build
 ```
 
+If a managed package proxy requires a custom trusted CA, export `P43_BUILD_CA` as the path to the reviewed CA bundle before building. BuildKit mounts it only for the locked dependency installation.
+
 Compare the full SHA with the architect-approved head before continuing. Expect an empty working tree. The build consumes the committed Git archive and labels the image with its revision. The wrapper compares the local image ID against the migrate, app, worker, watchdog and relay containers before starting them. A mismatch stops startup. Rebuild and recreate from the reviewed checkout with the pilot down. Replacing an image after enqueue fences the queued task at the worker.
 
 ## Protect the local secrets

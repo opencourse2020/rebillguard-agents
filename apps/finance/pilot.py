@@ -18,7 +18,7 @@ from apps.core.controls import Denied, event, operator
 from apps.core.models import AuditEvent, BusinessObjective
 from apps.governance import services as policy
 from apps.orchestration.watchdog import heartbeats
-from config.celery import app
+from apps.orchestration.models import ServicePulse
 
 from . import counting, mandates
 from . import services as finance
@@ -97,14 +97,14 @@ def configuration():
     return table
 
 
-def health(*, inspect_worker=True):
+def health():
     if not all(heartbeats().values()):
         raise Denied("dispatcher_unhealthy")
-    if inspect_worker:
-        name = "celery@pilot-worker"
-        replies = app.control.inspect(destination=[name], timeout=3).ping() or {}
-        if replies.get(name) != {"ok": "pong"}:
-            raise Denied("worker_unhealthy")
+    if not ServicePulse.objects.filter(
+        component="pilot-worker",
+        last_success__gte=timezone.now() - timedelta(seconds=30),
+    ).exists():
+        raise Denied("worker_unhealthy")
 
 
 def review(
@@ -194,9 +194,9 @@ def activate(user, **facts):
 
 
 @transaction.atomic
-def preflight(mandate, *, inspect_worker=True):
+def preflight(mandate):
     table = configuration()
-    health(inspect_worker=inspect_worker)
+    health()
     policy.running()
     account = BudgetAccount.objects.get(pk=mandate.account_id)
     now = timezone.now()

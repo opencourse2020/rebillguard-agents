@@ -19,7 +19,9 @@ verify() {
 }
 case "${1:-}" in
     build)
-        git archive "$P43_REVISION" | docker build --label "org.opencontainers.image.revision=$P43_REVISION" -t "$tag" -
+        build_args=()
+        if [[ -n "${P43_BUILD_CA:-}" ]]; then build_args+=(--secret "id=ca,src=$P43_BUILD_CA"); fi
+        git archive "$P43_REVISION" | docker build "${build_args[@]}" --label "org.opencontainers.image.revision=$P43_REVISION" -t "$tag" -
         ;;
     down)
         # Shutdown must also work after a revision change or image removal.

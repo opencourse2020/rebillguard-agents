@@ -79,7 +79,7 @@ def execute(task_id):
 
                     try:
                         check_task_build(task)
-                        preflight(assignment.mandate, inspect_worker=False)
+                        preflight(assignment.mandate)
                     except Denied:
                         raise Fault("policy_blocked") from None
             provider = GovernedProvider(

@@ -26,6 +26,8 @@ from apps.finance.models import (
 from apps.governance import services as policy
 from apps.governance.models import SafetySwitch
 from apps.orchestration.tasks import execute
+from apps.orchestration.models import ServicePulse
+from apps.orchestration.watchdog import pulse
 from tests.test_p3_memory_policy import race
 from workflows.p3_provider_fixture import respond
 
@@ -69,12 +71,7 @@ class PilotTests(TransactionTestCase):
                 return_value={"dispatcher": True, "reconciler": True},
             )
         )
-        self.worker = self.stack.enter_context(
-            patch("apps.finance.pilot.app.control.inspect")
-        )
-        self.worker.return_value.ping.return_value = {
-            "celery@pilot-worker": {"ok": "pong"}
-        }
+        pulse("pilot-worker")
         self.count = self.stack.enter_context(
             patch("apps.agents.token_counter.fixed_post")
         )
@@ -108,9 +105,10 @@ class PilotTests(TransactionTestCase):
         with self.assertRaises(Denied):
             self.activate()
         with patch("django.utils.timezone.now", return_value=m.expires_at):
+            pulse("pilot-worker")
             with self.assertRaisesRegex(Denied, "authority"):
                 pilot.preflight(m)
-        self.worker.return_value.ping.return_value = {}
+        ServicePulse.objects.filter(component="pilot-worker").delete()
         with self.assertRaisesRegex(Denied, "worker_unhealthy"):
             pilot.preflight(m)
         self.count.assert_not_called()

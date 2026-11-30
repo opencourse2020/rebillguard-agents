@@ -323,6 +323,8 @@ def authorized(context, identity, body):
     ):
         raise Denied("mandate_inactive")
     terms = Terms.model_validate(m.terms)
+    if terms.single_smoke and not context.account.synthetic and not settings.RAOS_PILOT:
+        raise Denied("pilot_configuration")
     if settings.RAOS_PILOT and (
         not terms.single_smoke
         or terms != smoke_terms(terms.aggregate)
