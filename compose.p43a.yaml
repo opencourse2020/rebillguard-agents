@@ -1,0 +1,98 @@
+name: raos-p43a
+x-env: &env
+  PGHOST: db
+  PGUSER: raos
+  PGDATABASE: raos_p43a
+  PGPASSWORD: ${P43_DB_PASSWORD:?source pilot environment}
+  REDIS_URL: redis://redis:6379/0
+  DJANGO_SECRET_KEY: ${P43_DJANGO_KEY:?source pilot environment}
+  RAOS_BUILD_REVISION: ${P43_REVISION:?use ops/p43a}
+  RAOS_IMAGE_ID: ${P43_IMAGE_ID:?use ops/p43a}
+  RAOS_PILOT: single-standing
+  RAOS_EXTERNAL_ACTIONS: disabled
+  RAOS_MODE: dry_run
+  RAOS_PROVIDER: fake
+  RAOS_GMAIL_READ_ENABLED: disabled
+  RAOS_GMAIL_SEND_ENABLED: disabled
+x-runtime: &runtime
+  image: ${P43_IMAGE_ID}
+  pull_policy: never
+  environment: *env
+  networks: [data]
+services:
+  db:
+    image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+    environment:
+      POSTGRES_DB: raos_p43a
+      POSTGRES_USER: raos
+      POSTGRES_PASSWORD: ${P43_DB_PASSWORD}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [data]
+    healthcheck:
+      test: [CMD, pg_isready, -U, raos, -d, raos_p43a]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    command: redis-server --appendonly yes
+    volumes: [broker:/data]
+    networks: [data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  migrate:
+    <<: *runtime
+    command: python manage.py migrate --noinput
+    depends_on:
+      db: {condition: service_healthy}
+  app:
+    <<: *runtime
+    command: python manage.py runserver 0.0.0.0:8000 --noreload --insecure
+    ports: ["127.0.0.1:8883:8000"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready/',timeout=6)"]
+      interval: 5s
+      timeout: 8s
+      retries: 20
+  worker:
+    <<: *runtime
+    networks: [data, tunnel]
+    environment:
+      <<: *env
+      RAOS_MODE: standing_authorized
+      RAOS_PROVIDER: openai_controlled
+      RAOS_COUNT_TARIFF_REVISION: openai-count-free-2026-11-29-v1
+      RAOS_MODEL_ROUTINE: gpt-6-luna
+      RAOS_EFFORT_ROUTINE: low
+    command: celery -A config.celery worker -n celery@pilot-worker -l WARNING --concurrency=2 --without-gossip --without-mingle
+    secrets: [raos_openai_key]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+      egress: {condition: service_started}
+  watchdog:
+    <<: *runtime
+    command: python manage.py watchdog
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+  egress:
+    image: ${P43_IMAGE_ID}
+    pull_policy: never
+    command: python ops/openai_tunnel.py
+    networks: [tunnel, uplink]
+networks:
+  data: {internal: true}
+  tunnel: {internal: true}
+  uplink: {}
+volumes:
+  pgdata:
+  broker:
+secrets:
+  raos_openai_key:
+    file: ${P43_OPENAI_FILE:?provision protected secret file}

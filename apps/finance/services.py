@@ -340,6 +340,8 @@ def lock_context(binding, identity, body):
         .select_related("agent")
         .get(pk=binding.task_id)
     )
+    if settings.RAOS_PILOT and not binding.synthetic and not binding.standing:
+        raise Denied("pilot_mandate_required")
     live_enabled = (
         settings.RAOS_STANDING_LIVE if binding.standing else settings.RAOS_LIVE
     )

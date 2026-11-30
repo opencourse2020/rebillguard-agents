@@ -66,13 +66,21 @@ def execute(task_id):
                 from apps.finance.models import MandateTask
 
                 assignment = (
-                    MandateTask.objects.filter(task=task)
-                    .values("mandate__account__synthetic")
+                    MandateTask.objects.select_related("mandate__account")
+                    .filter(task=task)
                     .first()
                 )
                 if assignment is None:
                     raise Fault("policy_blocked")
-                real = not assignment["mandate__account__synthetic"]
+                real = not assignment.mandate.account.synthetic
+                if real and settings.RAOS_PILOT:
+                    from apps.core.controls import Denied
+                    from apps.finance.pilot import preflight
+
+                    try:
+                        preflight(assignment.mandate, inspect_worker=False)
+                    except Denied:
+                        raise Fault("policy_blocked") from None
             provider = GovernedProvider(
                 Binding(
                     task.id,
