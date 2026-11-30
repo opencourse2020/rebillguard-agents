@@ -86,7 +86,10 @@ class CommercialFakeProvider(FakeProvider):
 
 
 async def respond(body, request, ctx):
-    result = await recommendation(request, ctx)
+    return mock_response(body, await recommendation(request, ctx))
+
+
+def mock_response(body, result):
     ident = uuid4().hex
     return 200, {
         "id": "resp_" + ident,

@@ -3,6 +3,7 @@
 from datetime import UTC, timedelta
 from decimal import Decimal
 from typing import Literal
+from uuid import UUID
 
 from django.db import transaction
 from django.utils import timezone
@@ -23,12 +24,19 @@ from .policy import Action
 SIMULATE = "provider.simulate"
 RESPONSES = "provider.responses"
 RECORD = "synthetic.record"
-SUPPORTED = {SIMULATE, RESPONSES, RECORD}
+MAIL = "communication.gmail_dispatch"
+MAIL_SCOPE = "synthetic-communications"
+SUPPORTED = {SIMULATE, RESPONSES, RECORD, MAIL}
 
 
 class Rules(Schema):
     allow: list[
-        Literal["provider.simulate", "provider.responses", "synthetic.record"]
+        Literal[
+            "provider.simulate",
+            "provider.responses",
+            "synthetic.record",
+            "communication.gmail_dispatch",
+        ]
     ] = Field(max_length=3)
     deny: list[str] = Field(max_length=16)
     require_approval: list[str] = Field(max_length=3)
@@ -40,6 +48,12 @@ class Rules(Schema):
 
 class SyntheticPayload(Schema):
     label: str = Field(pattern=r"^[a-z0-9-]{1,60}$")
+
+
+class MailGrant(Schema):
+    draft: UUID
+    review: UUID
+    digest: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
 class Grant(Schema):
@@ -73,8 +87,15 @@ def draft(user, scope, synthetic, version, rules, *, effective_at=None):
     actor = operator(user, "governance.activate_policy", synthetic=synthetic)
     data = Rules.model_validate(rules)
     allowed = set(data.allow)
+    if MAIL in allowed and not (
+        synthetic
+        and scope == MAIL_SCOPE
+        or not synthetic
+        and scope == "private-mailbox"
+    ):
+        raise Denied("invalid_mail_scope")
     if allowed - set(data.require_approval) or (
-        RESPONSES in allowed if synthetic else bool(allowed - {RESPONSES})
+        RESPONSES in allowed if synthetic else bool(allowed - {RESPONSES, MAIL})
     ):
         raise Denied("invalid_rules")
     p = PolicyVersion(
@@ -201,9 +222,12 @@ def propose(
         raise Denied("invalid_proposal")
     policy = active(task.scope, synthetic)
     if action in SUPPORTED:
-        schema = {RECORD: SyntheticPayload, SIMULATE: Grant, RESPONSES: WireGrant}[
-            action
-        ]
+        schema = {
+            MAIL: MailGrant,
+            RECORD: SyntheticPayload,
+            SIMULATE: Grant,
+            RESPONSES: WireGrant,
+        }[action]
         data = schema.model_validate(payload).model_dump(mode="json")
     elif action in set(Action) and payload == {"target": task.scope}:
         data = payload
@@ -270,9 +294,20 @@ def approved(p, policy):
 
 @transaction.atomic
 def review(user, proposal, decision):
+    if proposal.action == MAIL:
+        from apps.crm.models import Scope
+        from apps.crm.services import lock
+
+        lock(Scope.SYNTHETIC if proposal.synthetic else Scope.PUBLIC)
     policy = active(proposal.scope, proposal.synthetic)
     p = ActionProposal.objects.select_for_update().get(pk=proposal.pk)
     actor = operator(user, "governance.review_proposal", synthetic=p.synthetic)
+    if p.action == MAIL:
+        operator(user, "communications.approve_outbound")
+        if decision == "approve":
+            from apps.communications.outbound import validate_proposal
+
+            validate_proposal(p, actor)
     if actor == p.proposer or decision not in {"approve", "reject", "revoke"}:
         raise Denied("review_denied")
     if decision == "revoke":
@@ -287,6 +322,10 @@ def review(user, proposal, decision):
     if p.state == "approved":
         p.approved_digest, p.approved_policy_id = p.payload_digest, p.policy_id
     p.save()
+    if p.action == MAIL:
+        from apps.communications.outbound import reflect_review
+
+        reflect_review(p, actor)
     event(p, "proposal_" + p.state, actor)
     return p
 

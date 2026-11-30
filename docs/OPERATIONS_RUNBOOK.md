@@ -41,3 +41,13 @@ docker compose exec -T app python manage.py watchdog --dry-run
 Wait for the executive to succeed before running `exercise`. The synthetic operator creates a consumed internal record, a rejected record and a separate interrupted request. Inspect the retained hold, overspend denial, three execution roles and seven settled estimates. The synthetic fixture principal has an unusable password and simulation-only authority.
 
 Run `python3 tests/p3_smoke.py` after both earlier smoke scripts. It stops Redis, observes the retained outbox, removes a single UUID-matched synthetic notification while the worker is stopped, restarts the watchdog, and recreates the Compose stack with retained volumes. Check the per-request ledger before any human resolution of an uncertain charge. [Recovery guidance](RECOVERY_AND_RECONCILIATION.md)
+
+## Communication pilot and inbox
+
+Use Django Admin → Communications for mailbox status, approved participants, consent evidence, classifications, message history, campaigns, QA, execution state and follow-ups. Mailbox detail includes links to aggregate metrics and the CRM dry-run preview. Successful history import requires an unchanged preview digest. Activate an eligible campaign explicitly, inspect the complete draft, run independent QA, and have a separate authorized reviewer approve the exact payload. The release action performs a fresh policy and suppression check.
+
+If synchronization is stale or credentials are revoked, pause communications and investigate the authorized mailbox identity, label, consent and durable cursor. Re-run authorized synchronization after the condition clears. For an uncertain transmission use **Reconcile uncertain transmission against Sent**. A failed or empty match keeps the hold. A hard bounce or opt-out suppresses the exact address across campaigns.
+
+To stop external actions, a staff member with `governance.operate_switch` selects the global entry in Governance → Safety switches and chooses **Stop governed external actions immediately**. Resume only after reviewing outstanding transmissions and permissions. Existing uncertain sends require independent reconciliation.
+
+For the offline acceptance run, use a fresh disposable Compose database. Run `python3 tests/p42_smoke.py` after the five earlier smoke scripts. It recreates the services while keeping PostgreSQL and Redis volumes, then compares the durable demonstration report. [Campaign workflow](CAMPAIGN_WORKFLOW.md) · [Outbound reconciliation](OUTBOUND_RECONCILIATION.md)

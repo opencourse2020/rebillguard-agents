@@ -9,6 +9,8 @@ from typing import Literal
 from asgiref.sync import sync_to_async
 from pydantic import Field, ValidationError
 
+from apps.communications import contracts as mail_contracts
+from apps.communications.workflow import read_context
 from apps.core.controls import Denied
 from apps.crm import agent_tools
 from apps.memory import services as memory
@@ -19,6 +21,7 @@ from .roles import (
     COMMERCIAL,
     COMMERCIAL_SCOPES,
     EXECUTIVE,
+    MAIL_ROLES,
     PROSPECT,
     QUALITY,
     SCOPE,
@@ -173,6 +176,20 @@ for name, (inputs, outputs, handler) in agent_tools.SPECS.items():
     )
 
 
+TOOLS["communication_context"] = Tool(
+    "communication_context",
+    "Read the bounded, synthetic context assigned to this communication job.",
+    mail_contracts.Empty,
+    mail_contracts.Context,
+    frozenset(MAIL_ROLES),
+    read_context,
+    scope=mail_contracts.SCOPE,
+    effect="communication_read",
+    timeout=3,
+    result_bytes=8192,
+)
+
+
 async def invoke(name: str, arguments, ctx: ExecutionContext):
     spec = TOOLS.get(name)
     if (
@@ -184,7 +201,14 @@ async def invoke(name: str, arguments, ctx: ExecutionContext):
             ctx.path[-1],
             STANDING_SCOPE if ctx.path[-1] == STANDING_REVIEW else spec.scope,
         )
-        or spec.effect not in {"local_read", "memory_read", "memory_proposal", "crm"}
+        or spec.effect
+        not in {
+            "local_read",
+            "memory_read",
+            "memory_proposal",
+            "crm",
+            "communication_read",
+        }
     ):
         raise Fault("tool_denied")
     ctx.spend("tools")

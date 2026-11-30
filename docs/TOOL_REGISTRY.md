@@ -32,3 +32,9 @@ The worker checks the registered role version and allowlist, the current scoped 
 | `calculate_qualification_score` | Deterministic components, priority and blockers |
 
 The typed qualification response carries the model's assessment. Trusted finalization requires the exact score. The independent verification job recomputes the gates. [Qualification policy](PROSPECT_QUALIFICATION.md)
+
+## P4.2 communication context
+
+`communication_context` accepts an empty object. It resolves the assigned CommunicationJob from the runtime context and reads the bounded synthetic objective, hypothesis, current CRM facts, permission basis, conversation dates, approved product and pricing, intake, draft copy and scoped verified-memory count. It has a three-second timeout and an 8 KiB result cap. Only the five registered P4.2 roles in the synthetic communication scope can call it.
+
+The model tool catalog exposes no mailbox discovery, sync, send, credential, approval, suppression-override or financial operation. The separately reviewed `communication.gmail_dispatch` P3 action binds one transmission to its exact payload and journal. The generic `commercial_email.send` action stays denied. [Communication design](COMMUNICATION_DESIGN.md)

@@ -12,6 +12,7 @@ from apps.agents.accounting import estimate
 from apps.agents.limits import CODES, Fault, bounded_json
 from apps.agents.roles import (
     COMMERCIAL_SCOPES,
+    MAIL_ROLES,
     REGISTERED,
     evidence_for,
     resolve,
@@ -283,6 +284,22 @@ def finish(task_id, token, *, output=None, error="", records=None):
                 with transaction.atomic():
                     commit_result(task, role, envelope)
             except Denied:
+                close_attempt(task, "blocked", "policy_blocked")
+                return False
+        if role.key in MAIL_ROLES and envelope.status == "ok":
+            from apps.communications.workflow import (
+                commit_result as commit_communication,
+            )
+
+            try:
+                with transaction.atomic():
+                    commit_communication(task, role, envelope)
+            except Denied:
+                from apps.communications.models import FollowUpTask
+
+                FollowUpTask.objects.filter(
+                    job=task, state__in=["scheduled", "prepared"]
+                ).update(state="paused")
                 close_attempt(task, "blocked", "policy_blocked")
                 return False
         if not records:

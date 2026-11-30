@@ -366,7 +366,11 @@ def lock_context(binding, identity, body):
         and (binding.synthetic or not settings.RAOS_COMMERCIAL_LIVE)
     ):
         raise Denied("commercial_dispatch_disabled")
-    if workflow and workflow.scope == Scope.SYNTHETIC and not binding.synthetic:
+    if (
+        workflow
+        and workflow.scope in {Scope.SYNTHETIC, "synthetic-communications"}
+        and not binding.synthetic
+    ):
         raise Denied("commercial_scope_denied")
     expected = workflow.root if workflow else GOVERNED
     if not root or spec != expected or identity.sequence < 1:

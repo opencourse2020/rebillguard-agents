@@ -26,6 +26,9 @@ class Command(BaseCommand):
             try:
                 close_old_connections()
                 reconcile()
+                from apps.communications.scheduling import tick
+
+                tick()
                 pulse("reconciler")
                 _, ok = dispatch(limit=BATCH)
                 if ok:

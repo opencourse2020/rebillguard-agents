@@ -21,3 +21,9 @@ PostgreSQL unique constraints, transactional writes and one advisory lock per sc
 ## Operator surfaces
 
 Django Admin provides permissions for inspecting prospects, evidence, contacts, conflicts, assessments, batches and historical records. Operators with `crm.operate_research` may import and reassess. Independent reviewers with `crm.verify_prospect` attest to evidence, resolve checked identity conflicts and review operator assessments. `crm.manage_suppression` controls suppression. Historical import requires `crm.import_history`. Migrations create the schema and permissions. [Prospecting workflow](PROSPECTING_WORKFLOW.md) · [Qualification policy](PROSPECT_QUALIFICATION.md)
+
+## Communication boundary
+
+P4.2 references existing Prospect, BusinessContact, HistoricalContact and Suppression identities. Each communication thread belongs to one mailbox and exact CRM contact. Research readiness cannot grant contact permission. An owner-attested grant binds the channel, purpose, address, evidence, expiry and conversation when required. The CRM scope lock serializes permission checks, historical changes, opt-outs, hard bounces and dispatch decisions. Verified large enterprises require separate campaign authorization. Unknown size remains eligible for further research.
+
+Preview historical imports before committing. Reconciliation records observed dates and outcomes, while retaining unknown delivery. A Gmail provider receipt establishes acceptance. A case submission or payment requires evidence from the authoritative business system. [Communication design](COMMUNICATION_DESIGN.md) · [Historical reconciliation](OUTBOUND_RECONCILIATION.md)

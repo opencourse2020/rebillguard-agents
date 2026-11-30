@@ -5,6 +5,9 @@ from typing import Literal
 
 from pydantic import Field, ValidationError
 
+from apps.communications.contracts import PHASES as MAIL_PHASES
+from apps.communications.contracts import SCOPE as MAIL_SCOPE
+from apps.communications.contracts import JobInput
 from apps.crm.contracts import (
     CommercialInput,
     MarketOutput,
@@ -230,7 +233,31 @@ COMMERCIAL = {
 COMMERCIAL_SCOPES = {role.key: scope for (scope, _phase), role in COMMERCIAL.items()}
 
 
+COMMUNICATION = {
+    phase: Role(
+        "inbox_intelligence" if phase == "inbox" else phase,
+        1,
+        prompts.Prompt(
+            phase,
+            "p42-v1",
+            instruction
+            + " Use only the assigned synthetic context. Never send, spend, or modify permissions.",
+        ),
+        JobInput,
+        output,
+        "routine",
+        frozenset({"routine", "default"}),
+        frozenset({"communication_context"}),
+        limits=Limits(turns=3, tools=3),
+    )
+    for phase, (output, instruction) in MAIL_PHASES.items()
+}
+MAIL_ROLES = {role.key for role in COMMUNICATION.values()}
+
+
 def scope_for(role):
+    if role.key in MAIL_ROLES:
+        return MAIL_SCOPE
     if role == STANDING:
         return STANDING_SCOPE
     return COMMERCIAL_SCOPES.get(role.key, SCOPE)
@@ -238,7 +265,16 @@ def scope_for(role):
 
 REGISTERED = {
     (r.key, r.prompt.version): r
-    for r in (LEGACY, REVIEW, QA, EXEC, GOVERNED, STANDING, *COMMERCIAL.values())
+    for r in (
+        LEGACY,
+        REVIEW,
+        QA,
+        EXEC,
+        GOVERNED,
+        STANDING,
+        *COMMERCIAL.values(),
+        *COMMUNICATION.values(),
+    )
 }
 CURRENT = {r.key: r for r in (REVIEW, QA, EXEC)}
 
@@ -263,7 +299,7 @@ def resolve(record):
 
 
 def evidence_for(data):
-    if isinstance(data, CommercialInput):
+    if isinstance(data, (CommercialInput, JobInput)):
         return frozenset(data.evidence_refs)
     return (
         frozenset({"fixture:ltl", "fixture:qa"})
