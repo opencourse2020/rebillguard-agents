@@ -41,6 +41,8 @@ def classify(item, *, dsn=False):
         return "ambiguous_opt_out"
     if EXPLICIT.search(text):
         return "opt_out"
+    if not item.content_complete and not item.auto:
+        return "ambiguous"
     patterns = [
         ("out_of_office", r"\bout of (?:the )?office\b|\bon (?:annual )?leave\b"),
         ("not_interested", r"\bnot interested\b|\bno thanks\b"),

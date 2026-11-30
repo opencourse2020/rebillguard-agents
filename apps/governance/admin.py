@@ -4,7 +4,7 @@ from apps.core.controls import Denied
 from apps.orchestration.admin import Inspection
 
 from .models import ActionProposal, PolicyVersion, SafetySwitch
-from .services import review
+from .services import review, switch
 
 
 @admin.register(ActionProposal)
@@ -64,3 +64,23 @@ class Policies(Inspection):
 @admin.register(SafetySwitch)
 class Switch(Inspection):
     list_display = ("key", "stopped", "changed_by")
+    actions = ["emergency_stop", "resume"]
+
+    def has_operate_permission(self, request):
+        return request.user.has_perm("governance.operate_switch")
+
+    @admin.action(
+        permissions=["operate"],
+        description="Stop governed external actions immediately",
+    )
+    def emergency_stop(self, request, queryset):
+        if queryset.filter(key="global").exists():
+            switch(request.user, True)
+
+    @admin.action(
+        permissions=["operate"],
+        description="Resume evaluation of individually authorized actions",
+    )
+    def resume(self, request, queryset):
+        if queryset.filter(key="global").exists():
+            switch(request.user, False)

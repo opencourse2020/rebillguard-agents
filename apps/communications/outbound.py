@@ -466,6 +466,38 @@ def begin(e, token, provider):
     return wire
 
 
+def handoff(box, wire):
+    if connection.in_atomic_block:
+        raise Denied("durable_commit_required")
+    with transaction.atomic():
+        lock(box.scope)
+        e = (
+            OutboundExecution.objects.select_for_update()
+            .filter(mailbox=box, rfc_id=wire.rfc_id, state="dispatch_started")
+            .first()
+        )
+        if (
+            not e
+            or wire_for(e) != wire
+            or e.events.filter(state="provider_handoff").exists()
+        ):
+            raise Denied("single_handoff_required")
+        p = e.proposal
+        governance.running()
+        if not (
+            p.state == "consumed"
+            and p.action == governance.MAIL
+            and governance.valid(p, governance.active(p.scope, p.synthetic))
+            and p.approved_digest == p.payload_digest
+            and p.payload.get("digest") == binding(e.draft)
+        ):
+            raise Denied("approval_denied")
+        revalidate(e.draft, e)
+        DeliveryEvent.objects.create(
+            execution=e, state="provider_handoff", reason="single_request_committed"
+        )
+
+
 @transaction.atomic
 def accepted(e, receipt):
     e = row_locked(e)
@@ -510,6 +542,12 @@ def accepted(e, receipt):
         or msg.recipient != d.recipient
     ):
         raise Denied("receipt_conflict")
+    msg.purpose, msg.campaign, msg.correlation_id = (
+        d.purpose,
+        d.campaign,
+        d.correlation_id,
+    )
+    msg.save(update_fields=["purpose", "campaign", "correlation_id"])
     e.provider_id, e.provider_thread, e.message = receipt.id, receipt.thread, msg
     mark(e, "provider_accepted", "provider_receipt")
     FollowUpTask.objects.filter(draft=d).update(execution=e, state="completed")

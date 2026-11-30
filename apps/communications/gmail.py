@@ -183,6 +183,7 @@ def metadata(row):
             id=row["id"],
             thread=row["threadId"],
             rfc_id=headers.get("message-id", ""),
+            content_complete=False,
             references=[
                 i for i in headers.get("references", "").split() if RFC.fullmatch(i)
             ][-15:],
@@ -375,9 +376,12 @@ class GmailMailbox:
                 and 0 < int(body.get("size", 0)) <= 4096
             ):
                 data = base64.urlsafe_b64decode(body.get("data", "") + "===")
+                text = data.decode("utf-8", errors="replace").strip()
                 item = item.model_copy(
                     update={
-                        "summary": data.decode("utf-8", errors="replace").strip()[:1000]
+                        "summary": text[:1000],
+                        "content_complete": len(text) <= 1000
+                        and len(data) == body["size"],
                     }
                 )
         return item
@@ -463,6 +467,9 @@ class GmailMailbox:
         return wire.gmail()
 
     def send(self, wire):
+        from .outbound import handoff
+
+        handoff(self.box, wire)
         try:
             row = (
                 self.api("send")

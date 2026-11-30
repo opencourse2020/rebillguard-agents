@@ -21,6 +21,75 @@ from tests.test_p42 import MONDAY, MailCase
 
 
 class AdditionalControls(MailCase):
+    def test_provider_rejects_second_handoff_even_before_worker_receipt(self):
+        e = self.execution()
+        token = outbound.reserve(e)
+        wire = outbound.begin(e, token, self.api)
+        receipt = self.api.send(wire)
+        with self.assertRaisesMessage(Denied, "single_handoff_required"):
+            self.api.send(wire)
+        outbound.accepted(e, receipt)
+        self.assertEqual(MockProviderReceipt.objects.count(), 1)
+
+    def test_two_permitted_followups_preserve_recipient_and_then_end(self):
+        from apps.communications import scheduling
+
+        e = outbound.dispatch(self.owner, self.execution(), self.api)
+        contact = e.draft.contact
+        permission = policy.verify_permission(
+            self.owner,
+            self.box,
+            contact,
+            purpose=Purpose.FOLLOWUP,
+            basis="explicit_opt_in",
+            reference="fixture:two-followups",
+            thread=e.message.thread,
+            expires_at=MONDAY + timedelta(days=20),
+        )
+        for number in (1, 2):
+            follow = scheduling.schedule(self.owner, e)
+            self.assertEqual(follow.step.number, number)
+            with patch("django.utils.timezone.now", return_value=follow.due):
+                synchronize(self.owner, self.box, self.api)
+                draft = outbound.create_draft(
+                    self.owner,
+                    permission,
+                    parent=e.message,
+                    campaign=self.campaign,
+                    followup=follow,
+                )
+                execution = outbound.submit(
+                    self.owner, draft, outbound.quality_review(draft)
+                )
+                outbound.approve(self.reviewer, execution)
+                e = outbound.dispatch(self.owner, execution, self.api)
+                self.assertEqual(e.message.recipient, contact.address)
+                self.assertEqual(e.message.thread_id, permission.thread_id)
+        with self.assertRaisesMessage(Denied, "sequence_complete"):
+            scheduling.schedule(self.owner, e)
+
+    def test_fake_mailbox_transport_obeys_the_same_journal(self):
+        from apps.communications import fixtures
+        from apps.communications.providers import FakeMailbox
+
+        owner, reviewer, box, campaign, contacts = fixtures.setup(
+            "fake-contract", count=1, mode="fake"
+        )
+        provider = FakeMailbox(box)
+        synchronize(owner, box, provider)
+        policy.enroll(owner, campaign, contacts[0])
+        permission = demo.grant(owner, box, contacts[0], Purpose.OFFER)
+        d = outbound.create_draft(owner, permission, campaign=campaign)
+        e = outbound.submit(owner, d, outbound.quality_review(d))
+        outbound.approve(reviewer, e)
+        self.assertEqual(
+            outbound.dispatch(owner, e, provider).state, "provider_accepted"
+        )
+        self.assertEqual(
+            provider.reconcile(outbound.wire_for(e)).id,
+            MockProviderReceipt.objects.get(mailbox=box).provider_id,
+        )
+
     def test_personalization_requires_exact_current_crm_proof(self):
         d = self.offer()
         line = "Your published services include less-than-truckload freight."

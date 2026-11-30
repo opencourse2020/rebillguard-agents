@@ -62,6 +62,7 @@ class MailItem(Schema):
     recipient: str = Field(max_length=254)
     subject: str = Field(max_length=200)
     summary: str = Field(default="", max_length=1000)
+    content_complete: bool = True
     at: AwareDatetime
     labels: list[str] = Field(max_length=64)
     auto: bool = False
@@ -237,6 +238,10 @@ class FakeMailbox:
         return wire.gmail()
 
     def send(self, wire):
+        if self.box.mode == "fake":
+            from .outbound import handoff
+
+            handoff(self.box, wire)
         self.prepare(wire)
         row = MockProviderReceipt.objects.create(
             mailbox=self.box,

@@ -239,8 +239,11 @@ def synchronize(user, box, provider=None, *, max_pages=10):
 @transaction.atomic
 def reconcile_history(user, box, *, preview_digest=None):
     operator(user, "communications.inspect_mailbox")
-    operator(user, "crm.import_history")
+    actor = operator(user, "crm.import_history")
     lock(box.scope)
+    box = MailboxConnection.objects.get(pk=box.pk)
+    if not box.read_authorized:
+        raise Denied("mailbox_capability_denied")
     changes = []
     messages = (
         CommunicationMessage.objects.filter(
@@ -306,5 +309,5 @@ def reconcile_history(user, box, *, preview_digest=None):
                 raise Denied("ambiguous_history_identity")
             msg.history = history
             msg.save(update_fields=["history"])
-        event(box, "mailbox_history_reconciled", correlation=None, count=len(changes))
+        event(box, "mailbox_history_reconciled", actor, count=len(changes))
     return {"digest": fingerprint, "changes": changes}

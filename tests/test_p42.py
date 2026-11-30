@@ -428,7 +428,10 @@ class ReleaseTests(MailCase):
         )
         with self.assertRaises(Denied):
             outbound.dispatch(self.owner, e, self.api)
-        self.api.send(wire)
+        with self.assertRaisesMessage(Denied, "single_handoff_required"):
+            self.api.send(wire)
+        # The independent mock server can surface a delayed acceptance.
+        self.api.fixture.send(wire)
         self.assertEqual(
             outbound.reconcile_send(self.owner, e, self.api).state, "provider_accepted"
         )

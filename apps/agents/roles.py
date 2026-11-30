@@ -235,7 +235,7 @@ COMMERCIAL_SCOPES = {role.key: scope for (scope, _phase), role in COMMERCIAL.ite
 
 COMMUNICATION = {
     phase: Role(
-        phase + "_communication",
+        "inbox_intelligence" if phase == "inbox" else phase,
         1,
         prompts.Prompt(
             phase,
