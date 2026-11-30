@@ -24,14 +24,28 @@ jobs:
           docker compose exec -T app python manage.py check
           docker compose exec -T app python manage.py makemigrations --check --dry-run
           docker compose exec -T app python manage.py migrate --check
-          docker compose exec -T app python manage.py test --settings=config.test_settings
-          python3 tests/p43a_config.py
-          python3 tests/compose_smoke.py
-          python3 tests/runtime_smoke.py
-          python3 tests/p3_smoke.py
-          python3 tests/p31_smoke.py
-          python3 tests/p41_smoke.py
-          python3 tests/p42_smoke.py
+      - name: Run PostgreSQL test suite
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! docker compose exec -T app python manage.py test --settings=config.test_settings 2>&1 | tee "$RUNNER_TEMP/django-tests.log"; then
+            awk '/^(ERROR|FAIL): test_[a-zA-Z0-9_]+ / { print "::error::PostgreSQL regression " $2 " " $3 }' "$RUNNER_TEMP/django-tests.log"
+            exit 1
+          fi
+      - name: Verify pilot topology
+        run: python3 tests/p43a_config.py
+      - name: P1 durability integration smoke
+        run: python3 tests/compose_smoke.py
+      - name: P2 runtime integration smoke
+        run: python3 tests/runtime_smoke.py
+      - name: P3 governance integration smoke
+        run: python3 tests/p3_smoke.py
+      - name: P3.1 mandates integration smoke
+        run: python3 tests/p31_smoke.py
+      - name: P4.1 CRM integration smoke
+        run: python3 tests/p41_smoke.py
+      - name: P4.2 communications integration smoke
+        run: python3 tests/p42_smoke.py
       - if: failure()
         run: docker compose logs --tail 100
       - if: always()
