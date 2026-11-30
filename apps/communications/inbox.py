@@ -4,7 +4,7 @@ import re
 
 from apps.crm.services import apply_suppression
 
-from .models import FollowUpTask, ReplyClassification
+from .models import DeliveryEvent, FollowUpTask, ReplyClassification
 
 EXPLICIT = re.compile(
     r"\b(unsubscribe(?: me| us)?|opt[ -]?out|stop (?:all |sending |emailing |contacting )*(?:emails?|messages?|me|us)|(?:do not|don't|never) (?:email|contact|message|follow up)(?: me| us)?|remove (?:me|us|my address|our address)(?: from)?|take (?:me|us) off)\b",
@@ -120,8 +120,8 @@ def review_pause(user, row, *, decision, reference):
         return row
 
 
-def record(message, item, *, dsn=False):
-    kind = classify(item, dsn=dsn)
+def record(message, item, *, original=None):
+    kind = classify(item, dsn=original is not None)
     row = ReplyClassification.objects.create(
         message=message,
         kind=kind,
@@ -136,6 +136,14 @@ def record(message, item, *, dsn=False):
     if kind in {"hard_bounce", "soft_bounce"}:
         message.delivery = kind
         message.save(update_fields=["delivery"])
+        if original.delivery != "hard_bounce":
+            original.delivery = kind
+            original.save(update_fields=["delivery"])
+        execution = original.outboundexecution_set.first()
+        if execution:
+            DeliveryEvent.objects.create(
+                execution=execution, state=kind, reason="matched_delivery_report"
+            )
     # Every response pauses or ends outstanding commercial follow-ups across campaigns.
     FollowUpTask.objects.filter(
         previous__draft__contact__prospect__scope=message.mailbox.scope,

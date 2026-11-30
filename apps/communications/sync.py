@@ -54,14 +54,19 @@ def persist(box, item):
         return
     outbound = sender == box.address
     participant = recipient if outbound else sender
-    dsn = False
+    anchor = None
     if not outbound and item.dsn_recipient and RFC.fullmatch(item.original_id):
-        anchor = CommunicationMessage.objects.filter(
-            mailbox=box,
-            rfc_id=item.original_id,
-            direction="outbound",
-            recipient=address(item.dsn_recipient),
-        ).first()
+        matches = list(
+            CommunicationMessage.objects.filter(
+                mailbox=box,
+                rfc_id=item.original_id,
+                direction="outbound",
+                recipient=address(item.dsn_recipient),
+            )[:2]
+        )
+        if len(matches) > 1:
+            return
+        anchor = matches[0] if matches else None
         if item.sender.split("@")[0].lower() not in {"mailer-daemon", "postmaster"}:
             return
         if not anchor:
@@ -80,7 +85,6 @@ def persist(box, item):
                 )
             return
         participant = anchor.recipient
-        dsn = True
     contacts = list(
         box.participants.filter(address=participant, prospect__scope=box.scope)[:2]
     )
@@ -97,7 +101,12 @@ def persist(box, item):
         defaults=dict(
             thread=thread,
             rfc_id=item.rfc_id if RFC.fullmatch(item.rfc_id) else "",
-            references=[r for r in item.references if RFC.fullmatch(r)],
+            references=list(
+                dict.fromkeys(
+                    [r for r in item.references if RFC.fullmatch(r)]
+                    + ([anchor.rfc_id] if anchor else [])
+                )
+            )[-16:],
             direction="outbound" if outbound else "inbound",
             sender=sender,
             recipient=recipient,
@@ -114,7 +123,7 @@ def persist(box, item):
             persist(box, MailItem.model_validate(pending.fields))
             pending.delete()
     if created and not outbound:
-        inbox.record(msg, item, dsn=dsn)
+        inbox.record(msg, item, original=anchor)
     return msg
 
 
@@ -266,8 +275,8 @@ def reconcile_history(user, box, *, preview_digest=None):
             communicated_on=m.occurred_at.date(),
             medium="email",
             external_reference="mail:" + str(box.pk) + ":" + digest(m.provider_id),
-            delivery=kind
-            if kind in {"hard_bounce", "soft_bounce"}
+            delivery=m.delivery
+            if m.delivery in {"hard_bounce", "soft_bounce"}
             else "sent"
             if m.direction == "outbound"
             else "unknown",

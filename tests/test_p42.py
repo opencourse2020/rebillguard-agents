@@ -245,6 +245,18 @@ class SyncTests(MailCase):
         self.assertFalse(Suppression.objects.exists())
         self.api.fixture.items.append(original)
         synchronize(self.owner, self.box, self.api)
+        self.assertEqual(
+            CommunicationMessage.objects.get(provider_id=original.id).delivery,
+            "hard_bounce",
+        )
+        self.assertIn(
+            original.rfc_id,
+            CommunicationMessage.objects.get(provider_id=notice.id).references,
+        )
+        preview = reconcile_history(self.owner, self.box)
+        self.assertEqual(
+            {row["row"]["delivery"] for row in preview["changes"]}, {"hard_bounce"}
+        )
         self.assertTrue(
             Suppression.objects.filter(
                 target=self.contacts[0].address, reason="hard_bounce"
