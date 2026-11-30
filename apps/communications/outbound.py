@@ -1,6 +1,6 @@
 """Exact-content governance and the durable handoff to the mailbox provider."""
 
-from datetime import timedelta
+from datetime import UTC, timedelta
 from uuid import uuid4
 
 from django.db import connection, transaction
@@ -34,7 +34,29 @@ PRODUCT = (
 PRICE = "Your first completed review is free. Each subsequent completed review costs USD 99. There is no subscription or guaranteed recovery."
 
 
-def copy_for(purpose, policy, parent=None):
+def personalization(contact, purpose, refs=None):
+    if not contact or purpose != Purpose.OFFER:
+        return [], []
+    proof = contact.prospect.evidence.filter(
+        claim="ltl",
+        value="explicit",
+        state=ProofState.VERIFIED,
+        source__scope=contact.prospect.scope,
+        source__category__in=["company_page", "fixture_page"],
+        observed_at__gte=timezone.now() - timedelta(days=90),
+        expires_at__gt=timezone.now(),
+    )
+    if refs is not None:
+        proof = proof.filter(pk__in=refs)
+    ident = proof.order_by("pk").values_list("pk", flat=True).first()
+    if not ident:
+        return [], []
+    return ["Your published services include less-than-truckload freight."], [
+        str(ident)
+    ]
+
+
+def copy_for(purpose, policy, parent=None, claims=()):
     subject = (
         parent.subject
         if parent
@@ -51,6 +73,7 @@ def copy_for(purpose, policy, parent=None):
     body = "\n\n".join(
         [
             intro,
+            *claims,
             PRODUCT + " " + PRICE,
             detail,
             "Review the submission requirements at " + INTAKE,
@@ -97,7 +120,7 @@ def binding(d):
             d.policy.fingerprint,
             d.evidence_refs,
             d.origin,
-            d.expires_at.isoformat(),
+            d.expires_at.astimezone(UTC).isoformat(),
             d.logical_key,
         ]
     )
@@ -149,8 +172,9 @@ def make_draft(origin, p, *, campaign=None, parent=None, followup=None, content=
     policy = eligible(
         box, p, p.purpose, campaign=campaign, parent=parent, followup=followup
     )
+    claims, claim_refs = personalization(p.contact, p.purpose)
     subject, body = (
-        content if content is not None else copy_for(p.purpose, policy, parent)
+        content if content is not None else copy_for(p.purpose, policy, parent, claims)
     )
     header(subject, 200)
     if len(body) > 2400:
@@ -175,7 +199,7 @@ def make_draft(origin, p, *, campaign=None, parent=None, followup=None, content=
         purpose=p.purpose,
         subject=subject,
         body=body,
-        evidence_refs=refs,
+        evidence_refs=refs + claim_refs,
         origin=origin,
         expires_at=min(
             p.expires_at, policy.expires_at, timezone.now() + timedelta(days=2)
@@ -189,8 +213,19 @@ def make_draft(origin, p, *, campaign=None, parent=None, followup=None, content=
     return d
 
 
+def truthful_subject(subject):
+    import re
+
+    return not re.search(
+        r"\b(guaranteed (recovery|savings)|free forever|act now|urgent payment)\b|https?://|\$[0-9]",
+        subject,
+        re.I,
+    )
+
+
 def checks(d):
-    expected = copy_for(d.purpose, d.policy, d.parent)
+    claims, _ = personalization(d.contact, d.purpose, d.evidence_refs)
+    expected = copy_for(d.purpose, d.policy, d.parent, claims)
     p = d.permission
     return {
         "sender_identity": d.sender == d.mailbox.address
@@ -201,6 +236,7 @@ def checks(d):
         "purpose": d.purpose == p.purpose and d.purpose in d.policy.purposes,
         "policy_version": current_policy(d.mailbox).pk == d.policy_id,
         "subject_and_thread": d.subject == expected[0]
+        and truthful_subject(d.subject)
         and (
             not d.parent_id
             or bool(

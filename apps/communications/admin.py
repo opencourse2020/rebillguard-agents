@@ -2,7 +2,8 @@ from django.contrib import admin, messages
 from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
-from django.urls import path
+from django.urls import path, reverse
+from django.utils.html import format_html
 from django.views.decorators.http import require_GET, require_POST
 
 from apps.core.controls import Denied
@@ -54,6 +55,20 @@ class MailboxAdmin(Private):
         "identity_verified_at",
     )
     actions = ["sync"]
+    readonly_fields = ("reports",)
+
+    @admin.display(description="Operator reports")
+    def reports(self, obj):
+        base = (
+            reverse("admin:communications_mailboxconnection_changelist")
+            + str(obj.pk)
+            + "/"
+        )
+        return format_html(
+            '<a href="{}metrics/">Commercial metrics</a> · <a href="{}history-preview/">Preview CRM history</a>',
+            base,
+            base,
+        )
 
     def has_sync_permission(self, request):
         return request.user.has_perm("communications.operate_mailbox")

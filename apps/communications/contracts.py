@@ -25,6 +25,8 @@ class Empty(Schema):
 
 
 class Context(Schema):
+    sender: str = Field(max_length=254)
+    recipient: str = Field(max_length=254)
     objective: Short
     hypothesis: Short
     verified_facts: list[Short] = Field(max_length=12)

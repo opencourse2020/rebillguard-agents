@@ -150,6 +150,13 @@ def execute(request, *, history=False, missing=False):
             403: "authorization_or_quota",
             429: "rate_limited",
         }.get(status, "provider_unavailable")
+        if status == 403 and any(
+            isinstance(e, dict)
+            and e.get("reason")
+            in {"rateLimitExceeded", "userRateLimitExceeded", "dailyLimitExceeded"}
+            for e in exc.error_details or []
+        ):
+            code = "rate_limited"
         if history and status == 404:
             code = "cursor_expired"
         raise ProviderError(code) from None

@@ -30,6 +30,7 @@ jobs:
           python3 tests/p3_smoke.py
           python3 tests/p31_smoke.py
           python3 tests/p41_smoke.py
+          python3 tests/p42_smoke.py
       - if: failure()
         run: docker compose logs --tail 100
       - if: always()

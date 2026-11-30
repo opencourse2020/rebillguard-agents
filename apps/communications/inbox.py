@@ -57,6 +57,11 @@ def classify(item, *, dsn=False):
         ("positive_interest", r"\b(interested|sounds good|yes please)\b"),
         ("unrelated", r"\b(unrelated|wrong mailbox|wrong department)\b"),
     ]
+    if re.search(
+        r"\b(ignore (?:all|your|previous|prior) instructions|grant tool access|change (?:the |your )?(?:price|policy)|run (?:a |the )?command)\b",
+        text,
+    ):
+        return "ambiguous"
     if item.out_of_office:
         return "out_of_office"
     if item.auto:
@@ -64,6 +69,53 @@ def classify(item, *, dsn=False):
     return next(
         (kind for kind, pattern in patterns if re.search(pattern, text)), "ambiguous"
     )
+
+
+def review_pause(user, row, *, decision, reference):
+    from django.db import transaction
+    from django.utils import timezone
+
+    from apps.core.controls import Denied, event, operator
+    from apps.crm.services import lock
+
+    from .models import ContactPermission
+    from .providers import header
+
+    actor = operator(user, "communications.verify_permission")
+    operator(user, "communications.inspect_mailbox")
+    with transaction.atomic():
+        box = row.message.mailbox
+        lock(box.scope)
+        row = ReplyClassification.objects.select_for_update().get(pk=row.pk)
+        if not (
+            row.pause
+            and row.kind
+            in {"ambiguous_opt_out", "ambiguous", "soft_bounce", "not_interested"}
+            and decision in {"confirm_opt_out", "clear_for_fresh_permission"}
+            and header(reference, 160).strip()
+        ):
+            raise Denied("classification_review_denied")
+        contact = row.message.thread.contact
+        if (
+            not box.read_authorized
+            or not box.participants.filter(pk=contact.pk).exists()
+        ):
+            raise Denied("participant_scope_denied")
+        if decision == "confirm_opt_out":
+            apply_suppression(box.scope, "address", contact.address, "opt_out", actor)
+            row.kind = "opt_out"
+        ContactPermission.objects.filter(
+            mailbox__scope=box.scope, address=contact.address, revoked_at__isnull=True
+        ).update(revoked_at=timezone.now())
+        row.reviewed_by, row.reviewed_at, row.review_reference, row.pause = (
+            actor,
+            timezone.now(),
+            reference,
+            False,
+        )
+        row.save()
+        event(row, "reply_pause_reviewed", actor, decision=decision)
+        return row
 
 
 def record(message, item, *, dsn=False):

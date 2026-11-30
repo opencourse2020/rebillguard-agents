@@ -153,7 +153,7 @@ def start_page(box, provider):
         cursor.snapshot_id = ident.history
     cursor.status, cursor.heartbeat = "syncing", timezone.now()
     cursor.save()
-    return checkpoint(cursor)
+    return checkpoint(cursor), box.label
 
 
 def synchronize(user, box, provider=None, *, max_pages=10):
@@ -162,12 +162,12 @@ def synchronize(user, box, provider=None, *, max_pages=10):
     for _ in range(max(1, min(50, max_pages))):
         mark = None
         try:
-            mark = start_page(box, provider)
+            mark, label = start_page(box, provider)
             selected, phase, snapshot, token, history = mark
             page = (
-                provider.initial(box.label, token)
+                provider.initial(label, token)
                 if phase == "initial"
-                else provider.changes(box.label, history, token)
+                else provider.changes(label, history, token)
             )
             with transaction.atomic():
                 lock(box.scope)

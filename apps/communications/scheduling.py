@@ -1,7 +1,10 @@
 """Follow-up notifications prepare a fresh proposal and never authorize a send."""
 
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.core.controls import Denied, operator
@@ -119,14 +122,18 @@ def prepare_due(pk):
             )
     except Denied:
         row.state = "paused"
-        row.save(update_fields=["state"])
+        row.next_check_at = timezone.now() + timedelta(minutes=15)
+        row.save(update_fields=["state", "next_check_at"])
 
 
 def tick():
     recover()
     for pk in (
         FollowUpTask.objects.filter(
-            state__in=["scheduled", "paused"], job__isnull=True, due__lte=timezone.now()
+            Q(next_check_at=None) | Q(next_check_at__lte=timezone.now()),
+            state__in=["scheduled", "paused"],
+            job__isnull=True,
+            due__lte=timezone.now(),
         )
         .order_by("due")
         .values_list("pk", flat=True)[:25]

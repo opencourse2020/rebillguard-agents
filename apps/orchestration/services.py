@@ -295,6 +295,11 @@ def finish(task_id, token, *, output=None, error="", records=None):
                 with transaction.atomic():
                     commit_communication(task, role, envelope)
             except Denied:
+                from apps.communications.models import FollowUpTask
+
+                FollowUpTask.objects.filter(
+                    job=task, state__in=["scheduled", "prepared"]
+                ).update(state="paused")
                 close_attempt(task, "blocked", "policy_blocked")
                 return False
         if not records:

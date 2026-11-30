@@ -1,6 +1,6 @@
 """Owner decisions and deterministic release conditions, serialized with P4.1 CRM writes."""
 
-from datetime import timedelta
+from datetime import UTC, timedelta
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
@@ -97,7 +97,7 @@ def policy_hash(p):
             p.unsubscribe_address,
             p.disclosure,
             p.approved_by,
-            p.expires_at.isoformat(),
+            p.expires_at.astimezone(UTC).isoformat(),
         ]
     )
 
@@ -168,7 +168,7 @@ def permission_hash(p):
             p.basis,
             str(p.thread_id),
             p.evidence_reference,
-            p.expires_at.isoformat(),
+            p.expires_at.astimezone(UTC).isoformat(),
             p.verified_by,
         ]
     )
@@ -193,13 +193,23 @@ def verify_permission(
             and (
                 thread.mailbox_id != box.pk
                 or thread.contact_id != contact.pk
-                or not thread.messages.filter(
-                    direction="inbound", classification__kind__in=INQUIRIES
-                ).exists()
+                or (
+                    (basis == "requested_conversation" or purpose == Purpose.INQUIRY)
+                    and not thread.messages.filter(
+                        direction="inbound", classification__kind__in=INQUIRIES
+                    ).exists()
+                )
             )
         )
     ):
         raise Denied("permission_basis_denied")
+    ContactPermission.objects.filter(
+        mailbox=box,
+        contact=contact,
+        purpose=purpose,
+        thread=thread,
+        revoked_at__isnull=True,
+    ).update(revoked_at=timezone.now())
     p = ContactPermission(
         mailbox=box,
         contact=contact,
@@ -325,6 +335,7 @@ def fresh(box):
         mailbox=box,
         status="current",
         completed_at__gte=timezone.now() - timedelta(minutes=30),
+        completed_at__lte=timezone.now(),
         selection_digest=selection(box),
     ).exists()
 
@@ -335,7 +346,7 @@ def business_due(at, days):
         local += timedelta(days=1)
         while local.weekday() >= 5:
             local += timedelta(days=1)
-    return local.replace(hour=BUSINESS_START, minute=0, second=0, microsecond=0)
+    return local
 
 
 def validate_permission(box, p, purpose):
@@ -426,15 +437,22 @@ def eligible(
             or campaign.enrollments.count() > campaign.audience_cap
         ):
             raise Denied("campaign_denied")
+    data, facts = snapshot(contact.prospect)
+    if (
+        purpose == Purpose.INQUIRY
+        and "large" in facts.get("size", [])
+        and not (campaign and campaign.segment == "large" and campaign.enterprise_by)
+    ):
+        raise Denied("segment_denied")
     if purpose != Purpose.INQUIRY:
         if not campaign:
             raise Denied("campaign_required")
-        data, facts = snapshot(contact.prospect)
         if (
             contact.proof.state != ProofState.VERIFIED
             or str(contact.proof_id) not in data["evidence_ids"]
             or contact.proof.prospect_id != contact.prospect_id
             or contact.proof.claim != "contact"
+            or contact.proof.value != contact.address
         ):
             raise Denied("contact_evidence_stale")
         size = set(facts.get("size", []))
@@ -466,7 +484,15 @@ def eligible(
                 and followup.previous.draft.campaign_id == campaign.pk
                 and followup.step.sequence_id == campaign.sequence_id
                 and 1 <= followup.step.number <= min(2, campaign.sequence.max_followups)
-                and followup.due <= timezone.now()
+                and business_due(
+                    followup.previous.accepted_at,
+                    max(
+                        followup.step.business_days,
+                        campaign.sequence.minimum_business_days,
+                    ),
+                )
+                <= followup.due
+                <= timezone.now()
                 and followup.state in {"scheduled", "paused", "prepared"}
                 and not (set(data["blockers"]) - {"previously_contacted"})
                 and not CommunicationMessage.objects.filter(

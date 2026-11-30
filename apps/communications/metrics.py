@@ -1,6 +1,7 @@
 from collections import Counter
 
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 
 from apps.core.controls import Denied, operator
@@ -83,6 +84,7 @@ def metrics(user, box):
             direction="inbound",
             classification__kind__in=human,
             thread__messages__outboundexecution__state="provider_accepted",
+            occurred_at__gt=F("thread__messages__outboundexecution__started_at"),
         )
         .values("thread_id")
         .distinct()

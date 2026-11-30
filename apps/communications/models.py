@@ -114,6 +114,9 @@ class ReplyClassification(Entity):
     )
     kind = models.CharField(max_length=32)
     pause = models.BooleanField(default=False)
+    reviewed_by = models.CharField(max_length=64, blank=True)
+    review_reference = models.CharField(max_length=160, blank=True)
+    reviewed_at = models.DateTimeField(null=True)
     version = models.CharField(max_length=24, default="inbox-p42-v1")
 
 
@@ -281,6 +284,7 @@ class DeliveryEvent(Entity):
 
 class FollowUpTask(Entity):
     requested_by = models.CharField(max_length=64)
+    next_check_at = models.DateTimeField(null=True)
     previous = models.ForeignKey(OutboundExecution, on_delete=models.PROTECT)
     step = models.ForeignKey(SequenceStep, on_delete=models.PROTECT)
     due = models.DateTimeField()

@@ -20,6 +20,7 @@ from .outbound import (
     checks,
     copy_for,
     make_draft,
+    personalization,
     quality_review,
 )
 from .policy import INQUIRIES, current_policy
@@ -181,7 +182,10 @@ def trusted(task):
 def context(task):
     j = trusted(task)
     lock(j.mailbox.scope)
-    purpose = j.permission.purpose if j.permission_id else Purpose.INQUIRY
+    permission = (
+        j.permission if j.permission_id else j.draft.permission if j.draft_id else None
+    )
+    purpose = permission.purpose if permission else Purpose.INQUIRY
     contact = (
         j.permission.contact
         if j.permission_id
@@ -206,13 +210,20 @@ def context(task):
                 expires_at__gt=timezone.now(),
             )[:12]
         ]
+        if len(facts) != len(set(task.payload["evidence_refs"])):
+            raise Denied("assigned_evidence_changed")
         history = [
             m.direction + " " + m.occurred_at.date().isoformat()
             for m in j.mailbox.communicationmessage_set.filter(
                 thread__contact=contact
             ).order_by("-occurred_at")[:4]
         ]
-    subject, body = copy_for(purpose, current_policy(j.mailbox), j.message)
+    claims, _ = personalization(contact, purpose, task.payload["evidence_refs"])
+    subject, body = (
+        (j.draft.subject, j.draft.body)
+        if j.draft_id
+        else copy_for(purpose, current_policy(j.mailbox), j.message, claims)
+    )
     classification = (
         j.message.classification.kind
         if j.message_id and j.message.direction == "inbound"
@@ -227,12 +238,14 @@ def context(task):
         if j.campaign_id
         else "Requested information may prompt a review inquiry.",
         verified_facts=facts,
-        permission=j.permission.basis if j.permission_id else "unknown",
+        permission=permission.basis if permission else "unknown",
+        sender=j.mailbox.address,
+        recipient=contact.address if contact else "",
         purpose=purpose,
         product=PRODUCT,
         pricing=PRICE,
         history=history,
-        personalization=[],
+        personalization=claims,
         subject=subject,
         approved_body=body,
         classification=classification,
@@ -262,7 +275,9 @@ async def recommendation(request, ctx):
             "personalization_claims": c.personalization,
             "call_to_action": INTAKE,
             "uncertainties": [],
-            "recommended_next_action": "independent_qa",
+            "recommended_next_action": "human_review"
+            if phase == "customer_success" and c.classification not in INQUIRIES
+            else "independent_qa",
         }
     elif phase == "inbox":
         result = {
@@ -352,8 +367,17 @@ def commit_result(task, role, envelope):
     if phase in {"sales", "customer_success"}:
         follow = FollowUpTask.objects.filter(job=task).first()
         if (
+            phase == "customer_success"
+            and envelope.result.recommended_next_action == "human_review"
+        ):
+            return
+        claimed, refs = personalization(
+            j.permission.contact, j.permission.purpose, task.payload["evidence_refs"]
+        )
+        if (
             envelope.result.purpose != j.permission.purpose
-            or envelope.result.personalization_claims
+            or envelope.result.personalization_claims != claimed
+            or not set(refs) <= set(envelope.evidence_refs)
             or envelope.result.recommended_next_action != "independent_qa"
         ):
             raise Denied("unverified_content")
