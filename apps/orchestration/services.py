@@ -97,6 +97,9 @@ def claim(task_id):
     except Fault as exc:
         task.state = State.BLOCKED
         task.save(update_fields=["state"])
+        from apps.finance.mandates import close_smoke
+
+        close_smoke(task)
         audit(task, "blocked", code=exc.code)
         return None
     task.state = State.RUNNING
@@ -142,7 +145,14 @@ def close_attempt(task, outcome, code="", result=None, status=None):
     )
     role = REGISTERED.get((task.task_type, root.prompt_version))
     attempts = role.limits.max_attempts if role else MAX_ATTEMPTS
-    if code in ("lease_expired", "transient") and task.attempts < attempts:
+    from apps.finance.mandates import close_smoke
+
+    single_smoke = close_smoke(task)
+    if (
+        not single_smoke
+        and code in ("lease_expired", "transient")
+        and task.attempts < attempts
+    ):
         task.state = State.RETRY
         task.due = now + timedelta(seconds=2 ** (task.attempts - 1))
         schedule(task)

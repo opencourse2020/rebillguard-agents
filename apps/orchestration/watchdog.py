@@ -77,6 +77,10 @@ def repair_task(pk):
         task.save(update_fields=["recovery_generation", "due"])
         schedule(task)
         audit(task, "notification_recovered", generation=task.recovery_generation)
+    if task.state == State.FAILED:
+        from apps.finance.mandates import close_smoke
+
+        close_smoke(task)
     return True
 
 

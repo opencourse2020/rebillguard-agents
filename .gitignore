@@ -5,3 +5,6 @@ __pycache__/
 *.pyc
 raos-gmail-read.json
 raos-gmail-send.json
+
+raos_openai_key
+p43a-evidence.md

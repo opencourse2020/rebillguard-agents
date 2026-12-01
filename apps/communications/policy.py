@@ -44,6 +44,11 @@ IN_FLIGHT = (
 BUSINESS_START, BUSINESS_END = 9, 17
 
 
+def sending_window_clock(now):
+    """Wall clock for the Chicago weekday and opening-hours check."""
+    return now.astimezone(CENTRAL)
+
+
 @transaction.atomic
 def authorize_mailbox(
     user, *, scope, mailbox, mode, label, contacts, read=False, send=False
@@ -510,11 +515,14 @@ def eligible(
         other = other.exclude(pk=execution.pk)
     if other.exists():
         raise Denied("prior_transmission_pending")
-    now = timezone.now().astimezone(CENTRAL)
     if dispatch:
-        if now.weekday() >= 5 or not BUSINESS_START <= now.hour < BUSINESS_END:
+        now = timezone.now()
+        window = sending_window_clock(now)
+        if window.weekday() >= 5 or not BUSINESS_START <= window.hour < BUSINESS_END:
             raise Denied("sending_window_closed")
-        midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        midnight = now.astimezone(CENTRAL).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
         if (
             OutboundExecution.objects.filter(
                 mailbox__scope=box.scope,

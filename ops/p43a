@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export P43_REVISION="$(git rev-parse HEAD)"
+tag="raos-p43a:${P43_REVISION}"
+compose() { docker compose --env-file /dev/null -p raos-p43a -f compose.p43a.yaml "$@"; }
+image_identity() {
+    P43_IMAGE_ID=$(docker image inspect --format '{{.Id}}' "$tag")
+    export P43_IMAGE_ID
+    [[ $(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$tag") == "$P43_REVISION" ]]
+}
+verify() {
+    for service in migrate app worker watchdog egress; do
+        container=$(compose ps -a -q "$service")
+        [[ -n "$container" && $(docker inspect --format '{{.Image}}' "$container") == "$P43_IMAGE_ID" ]] || {
+            echo "Image mismatch for $service" >&2; exit 1;
+        }
+    done
+}
+case "${1:-}" in
+    build)
+        build_args=()
+        if [[ -n "${P43_BUILD_CA:-}" ]]; then build_args+=(--secret "id=ca,src=$P43_BUILD_CA"); fi
+        git archive "$P43_REVISION" | docker build "${build_args[@]}" --label "org.opencontainers.image.revision=$P43_REVISION" -t "$tag" -
+        ;;
+    down)
+        # Shutdown must also work after a revision change or image removal.
+        export P43_IMAGE_ID=shutdown-only P43_DB_PASSWORD=unused P43_DJANGO_KEY=unused P43_OPENAI_FILE=/dev/null
+        compose down
+        ;;
+    up)
+        image_identity
+        compose create --no-build
+        verify
+        compose up -d --no-build --no-recreate --wait
+        verify
+        ;;
+    health) image_identity; verify; compose ps -a; compose exec -T worker celery -A config.celery inspect ping -d celery@pilot-worker ;;
+    check-secret)
+        image_identity; verify
+        compose exec -T worker python manage.py shell -c 'from apps.agents.provider_transport import protected_key; protected_key() and print("Protected file readable")'
+        ;;
+    evidence)
+        shift; image_identity; verify
+        # Password prompt uses the terminal. Only the allowlisted report goes into the file.
+        compose exec worker sh -ec 'umask 077; python manage.py live_pilot report "$@" > /tmp/p43a-evidence.md' sh "$@"
+        compose cp worker:/tmp/p43a-evidence.md ./p43a-evidence.md
+        ;;
+    ui)
+        image_identity; verify
+        exec python3 ops/pilot_ui.py "$(compose ps -q app)"
+        ;;
+    owner) image_identity; verify; compose exec app python manage.py createsuperuser ;;
+    pilot) shift; image_identity; verify; compose exec worker python manage.py live_pilot "$@" ;;
+    *) echo "Usage: ops/p43a {build|up|health|check-secret|ui|owner|pilot|evidence|down}" >&2; exit 2 ;;
+esac

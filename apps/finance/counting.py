@@ -180,7 +180,14 @@ def begin(binding, identity, wire, serialized, *, preflight=False):
         sequence=identity.sequence,
     ).exists():
         raise Denied("duplicate_count")
-    if attempts.filter(task=ctx.task).count() >= terms.requests_per_task:
+    task_counts = attempts.filter(task=ctx.task)
+    if terms.single_smoke:
+        settled_counts = ctx.account.requests.filter(
+            task=ctx.task, state__in=services.FINAL
+        ).values_list("standing_decision__evidence__count_id", flat=True)
+        if task_counts.exclude(pk__in=settled_counts).exists():
+            raise Denied("previous_request_unresolved")
+    if task_counts.count() >= terms.requests_per_task:
         raise Denied("request_limit")
     if (
         attempts.filter(created_at__gt=now - timedelta(minutes=1)).count()

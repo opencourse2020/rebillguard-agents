@@ -51,3 +51,9 @@ If synchronization is stale or credentials are revoked, pause communications and
 To stop external actions, a staff member with `governance.operate_switch` selects the global entry in Governance → Safety switches and chooses **Stop governed external actions immediately**. Resume only after reviewing outstanding transmissions and permissions. Existing uncertain sends require independent reconciliation.
 
 For the offline acceptance run, use a fresh disposable Compose database. Run `python3 tests/p42_smoke.py` after the five earlier smoke scripts. It recreates the services while keeping PostgreSQL and Redis volumes, then compares the durable demonstration report. [Campaign workflow](CAMPAIGN_WORKFLOW.md) · [Outbound reconciliation](OUTBOUND_RECONCILIATION.md)
+
+## Single-task inference pilot
+
+Use `ops/p43a health` for container identity and worker health, followed by the owner preflight before enqueue. Inspect dispatch markers, count evidence, usage and open exposure with the mandate-specific report. A lost response requires retained financial exposure and external reconciliation. Use the emergency stop and revoke the mandate on unexpected behavior. [Exact commands and shutdown](P43A_SMOKE_TEST_RUNBOOK.md)
+
+Before Gmail live dispatch or Sent reconciliation, move provider I/O outside the outbound and reconciliation database transactions. Verify the reservation, network handoff, uncertainty and receipt boundaries under concurrent updates and worker loss. Before admitting new inbound inquiries, design and review a scoped intake path for previously unknown participants. The present sync filter requires an approved participant and may exclude a legitimate first inquiry. These are prerequisites for the corresponding Gmail milestones.

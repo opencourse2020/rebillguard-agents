@@ -5,6 +5,7 @@ import stat
 from pathlib import Path
 
 import httpx2
+from django.conf import settings
 
 from apps.core.controls import Denied
 from apps.finance.mandates import COUNT, INFERENCE
@@ -35,7 +36,11 @@ async def fixed_post(endpoint, wire, key, request_id, timeout):
         trust_env=False,
         follow_redirects=False,
         timeout=timeout,
-        transport=httpx2.AsyncHTTPTransport(retries=0, trust_env=False),
+        transport=httpx2.AsyncHTTPTransport(
+            retries=0,
+            trust_env=False,
+            proxy="http://egress:3128" if settings.RAOS_PILOT else None,
+        ),
     ) as client:
         return await client.post(
             endpoint,

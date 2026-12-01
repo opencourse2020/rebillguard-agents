@@ -1,9 +1,10 @@
 """Owner mandates and their append-only lifecycle. The account lock serializes changes with dispatch."""
 
-from datetime import UTC
+from datetime import UTC, timedelta
 from decimal import Decimal
 from typing import Annotated, Literal
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 from pydantic import Field
@@ -28,6 +29,7 @@ Amount = Annotated[
 
 
 class Terms(Schema):
+    single_smoke: bool = Field(default=False, strict=True)
     workflows: list[str] = Field(min_length=1, max_length=8)
     roles: dict[str, list[int]]
     provider: Literal["openai"]
@@ -80,6 +82,45 @@ def pilot_terms():
         aggregate="20",
         premium="separate_approval",
     )
+
+
+def smoke_terms(allocation):
+    amount = Decimal(allocation)
+    if not amount.is_finite() or not 0 < amount <= Decimal("0.25"):
+        raise Denied("smoke_allocation_denied")
+    return Terms.model_validate(
+        {
+            **pilot_terms().model_dump(),
+            "single_smoke": True,
+            "models": ["gpt-6-luna"],
+            "efforts": ["low"],
+            "classifications": ["synthetic"],
+            "requests_per_task": 2,
+            **{
+                k: amount
+                for k in (
+                    "routine_task",
+                    "advanced_task",
+                    "daily",
+                    "monthly",
+                    "aggregate",
+                )
+            },
+        }
+    )
+
+
+def close_smoke(task):
+    assignment = MandateTask.objects.filter(
+        task=task, mandate__terms__single_smoke=True
+    ).first()
+    if not assignment:
+        return False
+    MandateClosure.objects.get_or_create(
+        mandate=assignment.mandate,
+        defaults={"reason": "revoked", "actor": "service:smoke-complete"},
+    )
+    return True
 
 
 def mandate_digest(m):
@@ -147,6 +188,15 @@ def activate(
     data = Terms.model_validate(
         terms.model_dump() if isinstance(terms, Terms) else terms
     )
+    if data.single_smoke and (
+        data != smoke_terms(data.aggregate)
+        or timezone.is_naive(effective_at)
+        or timezone.is_naive(expires_at)
+        or expires_at > effective_at + timedelta(hours=24)
+        or expires_at > now + timedelta(hours=24)
+        or expires_at > account.expires_at
+    ):
+        raise Denied("smoke_limits_denied")
     workflows = {
         w.root.key: w
         for w in STANDING_WORKFLOWS.values()
@@ -234,6 +284,21 @@ def revoke(user, mandate):
 
 @transaction.atomic
 def assign(mandate, definition, key, payload):
+    mandate = StandingMandate.objects.get(pk=mandate.pk)
+    if mandate.terms.get("single_smoke"):
+        BudgetAccount.objects.select_for_update().get(pk=mandate.account_id)
+        if (
+            key != "smoke-" + str(mandate.pk)
+            or definition.role != STANDING.key
+            or definition.prompt_version != STANDING.prompt.version
+            or payload != {}
+        ):
+            raise Denied("single_smoke_assignment")
+        existing = MandateTask.objects.filter(mandate=mandate).first()
+        if existing:
+            return existing.task
+        if state(mandate, timezone.now()) != "active":
+            raise Denied("mandate_inactive")
     task = enqueue(definition, key, payload)
     eligible(task, assigned=False)
     if mandate.policy.scope != task.scope:
@@ -261,6 +326,15 @@ def authorized(context, identity, body):
     ):
         raise Denied("mandate_inactive")
     terms = Terms.model_validate(m.terms)
+    if terms.single_smoke and not context.account.synthetic and not settings.RAOS_PILOT:
+        raise Denied("pilot_configuration")
+    if settings.RAOS_PILOT and (
+        not terms.single_smoke
+        or terms != smoke_terms(terms.aggregate)
+        or task.key != "smoke-" + str(m.pk)
+        or task.payload != STANDING.input_schema().model_dump(mode="json")
+    ):
+        raise Denied("pilot_mandate_required")
     w = eligible(task)
     model = context.model
     effort, features = CAPABILITIES[model]

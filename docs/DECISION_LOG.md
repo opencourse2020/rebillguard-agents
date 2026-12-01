@@ -62,3 +62,7 @@
 | Require a current human-attested policy and evidence-bound copy | A changed payload, thread, permission, campaign, legal sender or policy blocks release. Enterprise campaigns require separate authority |
 | Separate acceptance from delivery and commercial outcomes | The Sent record can reconcile a handoff. Delivery, review submissions, collected revenue and customers require their own evidence |
 | Keep the pilot inactive | There was no real OAuth, Gmail traffic, paid model execution, capital allocation or new business period. Current external policy and live account evidence require owner review |
+
+## P4.3-A — bind the local experiment to one task and image
+
+Use the existing P3.1 synthetic standing workflow and financial gateway. A canonical mandate-derived task key, account lock and assignment check make repeat enqueue idempotent. Limit the owner allocation to USD 0.25 and two inference requests. Close the mandate on terminal execution and preserve uncertain commitments. Store the build identity at assignment and verify it at execution. The worker uses an internal network and a dedicated fixed-destination TLS relay. Owner-side filtering of the relay uplink remains required. Preserve P4.2 review findings as prerequisites for Gmail activation. [Operator procedure](P43A_SMOKE_TEST_RUNBOOK.md) · [Deployment guide](P43A_LOCAL_ACTIVATION_GUIDE.md)
