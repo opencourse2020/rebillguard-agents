@@ -131,12 +131,12 @@ def exercise(key):
     if OutboundExecution.objects.filter(mailbox=box).exists():
         return report(key)
     api = MockGmailMailbox(box, fixtures.conversations(box, contacts))
-    # Deterministically enter the next pilot window only for this synthetic process.
+    # Simulate opening hours only. Release authority and accounting retain their actual chronology.
     now = timezone.now().astimezone(policy.CENTRAL)
     while now.weekday() >= 5:
         now += timedelta(days=1)
     sample = now.replace(hour=11, minute=10, second=0, microsecond=0)
-    with patch("django.utils.timezone.now", return_value=sample):
+    with patch.object(policy, "sending_window_clock", return_value=sample):
         api.fixture.minimum = len(api.fixture.items) + 2
         api.fixture.items.extend(
             [fixtures.item(box, contacts[0], "extra", body="Tell me more")]
@@ -158,7 +158,7 @@ def exercise(key):
                         "reply",
                         thread=accepted.provider_thread,
                         body="Yes please, I am interested.",
-                        at=sample + timedelta(seconds=1),
+                        at=timezone.now() + timedelta(seconds=1),
                     )
                 )
                 synchronize(owner, box, api)
@@ -174,7 +174,7 @@ def exercise(key):
                 purpose=Purpose.OFFER,
                 basis="published_address",
                 reference="fixture:published",
-                expires_at=sample + timedelta(days=1),
+                expires_at=timezone.now() + timedelta(days=1),
             )
         except Denied:
             pass

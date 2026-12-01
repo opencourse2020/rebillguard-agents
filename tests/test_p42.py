@@ -601,3 +601,32 @@ class ReleaseTests(MailCase):
             ).status_code,
             302,
         )
+
+
+class MockDemoClockTests(TransactionTestCase):
+    def test_after_hours_demo_preserves_policy_and_dispatch_timestamps(self):
+        from apps.orchestration.models import AgentTask
+        from apps.orchestration.tasks import execute
+
+        # Friday evening in Chicago. Moving all records into Monday would expire drafts.
+        friday = datetime(2026, 11, 28, 1, tzinfo=UTC)
+        key = "after-hours-" + uuid4().hex
+        SafetySwitch.objects.get_or_create(key="global", defaults={"stopped": False})
+        with patch("django.utils.timezone.now", return_value=friday):
+            box = demo.start(key)
+            for phase in ("prepare", "review"):
+                if phase == "review":
+                    demo.queue_qa(key)
+                jobs = AgentTask.objects.filter(
+                    communication_job__mailbox=box, state="queued"
+                )
+                jobs.update(due=friday)
+                for task in jobs:
+                    execute.run(task.pk)
+            result = demo.exercise(key)
+            self.assertEqual(result["mock_receipts"], 3)
+            self.assertEqual(result["actual_emails_sent"], 0)
+            self.assertEqual(
+                set(box.outboundexecution_set.values_list("started_at", flat=True)),
+                {friday},
+            )
